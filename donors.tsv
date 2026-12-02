@@ -3,8 +3,8 @@
 # item/path: archive.org item and the file inside it. Sizes and md5 are the ones the archive reports.
 # rung	build	release	kind	base	item	path	bytes	md5
 1	KGW42N	4.4W.1	factory	-	kitkat-wear-archive	ROMs/metallica-user-4.4W.1-KGW42N-release-keys_svc.xml.zip	110794679	a4e7eb5f339b776a1d9d0b9a51d9ecdc
-1	KKWT-49-120	4.4W (userdebug, test-keys)	factory	-	kitkat-wear-archive	ROMs/rework-metallica-userdebug-KKWT-CWMDSSSSF-31F-49-120-test-keys_SVC.xml.zip	115004122	07223065acf2a894990e665e159f7387
-1	KKWT-47-114	4.4W (userdebug, test-keys)	factory	-	kitkat-wear-archive	ROMs/rework-metallica-userdebug-KKWT-CWMDFSSF-31F-47-114-test-keys.xml.zip	116527042	31db9398dce07d0cb80d2b5119bf5748
+1	KKWT-49-120	KKWT preview, API 19 (userdebug, test-keys)	factory	-	kitkat-wear-archive	ROMs/rework-metallica-userdebug-KKWT-CWMDSSSSF-31F-49-120-test-keys_SVC.xml.zip	115004122	07223065acf2a894990e665e159f7387
+1	KKWT-47-114	KKWT preview, API 19 (userdebug, test-keys)	factory	-	kitkat-wear-archive	ROMs/rework-metallica-userdebug-KKWT-CWMDFSSF-31F-47-114-test-keys.xml.zip	116527042	31db9398dce07d0cb80d2b5119bf5748
 2	KGW42R	4.4W.1	factory	-	kitkat-wear-archive	ROMs/metallica-user-4.4W.1-KGW42R-release-keys.xml.zip	109415193	54a60462ab259c4b558e80a51ae82bd7
 2	KGW42R	4.4W.1	incr	KGW42N	kitkat-wear-archive	OTAs/9f2b87f2823bccb7e929352acc45f0b5fcf67bd1.signed-metallica-KGW42R-from-KGW42N.9f2b87f2.zip	4299213	be98a0e54b75c66e64b109685ed7ff6e
 3	KNX01S	4.4W.2	incr	KGW42R	kitkat-wear-archive	OTAs/4c92baa14055d3680810f8a30a10e71d0aa34a2b.signed-metallica-KNX01S-from-KGW42R.4c92baa1.zip	17269595	234649c78d5171bae997e91193e3bf92

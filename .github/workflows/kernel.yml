@@ -1,0 +1,73 @@
+name: kernel
+
+# Builds the MOTOACTV 2.6.32.9 kernel from Motorola's GPL source: once untouched, as a baseline
+# to compare with the kernel on the watch, and once with what the Android 4.4W rungs need.
+# The build runs in the Ubuntu 14.04 container described in kernel/docker/kbuild.Dockerfile.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'kernel/**'
+      - '.github/workflows/kernel.yml'
+
+permissions:
+  contents: read
+
+env:
+  # Motorola's GPL release for the MOTOACTV, as mirrored on GitHub (the original is on SourceForge).
+  KERNEL_REPO: https://github.com/yuriy-filatov/motoactv
+  KERNEL_COMMIT: f4546fcb7647daa2d611d60fb681e5ba6926c5e7
+  KERNEL_DIR: kernel-omap3/kernel/omap3
+  # The Android cross compiler of the Gingerbread years, one directory of the AOSP prebuilt repository.
+  TOOLCHAIN_URL: https://android.googlesource.com/platform/prebuilt/+archive/refs/heads/gingerbread/linux-x86/toolchain/arm-eabi-4.4.3.tar.gz
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build environment
+        run: docker build -q -t actv-kbuild -f kernel/docker/kbuild.Dockerfile kernel/docker
+
+      - name: Kernel source and cross compiler
+        run: |
+          mkdir -p work/src work/out
+          git clone -q --depth 1 "$KERNEL_REPO" work/src/g2-gpl
+          test "$(git -C work/src/g2-gpl rev-parse HEAD)" = "$KERNEL_COMMIT"
+          mkdir -p work/src/toolchain/arm-eabi-4.4.3
+          curl -fsSL "$TOOLCHAIN_URL" | tar -xz -C work/src/toolchain/arm-eabi-4.4.3
+
+      - name: Build
+        run: |
+          chmod +x kernel/in-container/build.sh
+          for variant in stock wear-4.4; do
+            echo "::group::$variant"
+            docker run --rm \
+              -v "$PWD/work/src:/src:ro" -v "$PWD/work/out:/out" -v "$PWD:/repo:ro" \
+              actv-kbuild /repo/kernel/in-container/build.sh "/src/g2-gpl/$KERNEL_DIR" "/out/$variant" "$variant"
+            echo "::endgroup::"
+          done
+
+      - name: Summary
+        run: |
+          {
+            echo "| variant | zImage bytes | sha1 |"
+            echo "|---|---|---|"
+            for variant in stock wear-4.4; do
+              f="work/out/$variant/arch/arm/boot/zImage"
+              echo "| $variant | $(stat -c %s "$f") | $(sha1sum "$f" | cut -d' ' -f1) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motoactv-kernels
+          path: |
+            work/out/*/arch/arm/boot/zImage
+            work/out/*/.config
+            work/out/*/System.map
+            work/out/*/build.log
+          include-hidden-files: true

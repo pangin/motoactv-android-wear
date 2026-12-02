@@ -1,0 +1,22 @@
+# Additions to mapphone_defconfig for the Android 4.4W rungs.
+# Every line is something the donor userspace or this project's storage layout needs and the
+# stock kernel does not have (measured on the watch: no ext4, no FUSE, no /proc/config.gz).
+
+# The donor system image is ext4 (extents, journal) and is mounted from a file through a loop device.
+CONFIG_EXT4_FS=y
+CONFIG_EXT4_FS_XATTR=y
+CONFIG_EXT4_FS_SECURITY=y
+CONFIG_JBD2=y
+
+# Emulated storage: the donor runs the sdcard daemon on top of /data/media.
+CONFIG_FUSE_FS=y
+
+# So that the configuration of a running kernel can be read back from the watch.
+CONFIG_IKCONFIG=y
+CONFIG_IKCONFIG_PROC=y
+
+# Keep the release string of the kernel on the watch (2.6.32.9-g14d91d3). The stock firmware's
+# loadable modules (the Wi-Fi driver among them) only load into a kernel whose release string
+# matches theirs. Our builds are told apart by the builder name and date in /proc/version.
+CONFIG_LOCALVERSION="-g14d91d3"
+# CONFIG_LOCALVERSION_AUTO is not set

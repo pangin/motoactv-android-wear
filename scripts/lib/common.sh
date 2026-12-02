@@ -12,6 +12,8 @@ ACTV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # It lives OUTSIDE the repository by default, so nothing in it can be committed by accident.
 # Device dumps contain the serial number, MAC addresses and calibration data of one specific watch.
 ACTV_PRIVATE="${ACTV_PRIVATE:-$ACTV_ROOT/../actv-private}"
+# Normalise it (no "/../"): Windows refuses paths longer than 260 characters, and every one counts.
+mkdir -p "$ACTV_PRIVATE" 2>/dev/null && ACTV_PRIVATE="$(cd "$ACTV_PRIVATE" && pwd)"
 
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
 ok()   { printf '\033[1;32m[ok]\033[0m %s\n' "$*" >&2; }

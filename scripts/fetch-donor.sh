@@ -7,7 +7,8 @@
 #   <build>  a build id from donors.tsv, for example KGW42N
 #   [kind]   factory, full or incr, when a build has more than one file (default: the first listed)
 #
-# Files go to $ACTV_PRIVATE/donors/<build>/ (outside the repository, see scripts/lib/common.sh).
+# Files go to $ACTV_PRIVATE/donors/<build>/<kind>.zip (outside the repository, see
+# scripts/lib/common.sh), with the original file name, URL and checksums in <kind>.zip.origin.
 # Donor images are proprietary firmware. They are fetched for use on your own watch and must not
 # be committed or redistributed.
 
@@ -34,7 +35,9 @@ EOF
 
 DEST="$ACTV_PRIVATE/donors/$build"
 mkdir -p "$DEST"
-FILE="$DEST/$(basename "$path")"
+# Stored under a short name. The original names run to 70 characters and more, which is enough to
+# push a path over the 260 character limit of Windows. The original name is kept in <file>.origin.
+FILE="$DEST/$kind.zip"
 # archive.org serves files at /download/<item>/<path>; the path is percent-encoded segment by segment.
 enc="$(printf '%s' "$path" | sed -e 's/%/%25/g' -e 's/ /%20/g' -e 's/#/%23/g' -e 's/?/%3F/g')"
 URL="https://archive.org/download/$item/$enc"
@@ -56,7 +59,10 @@ curl -L --fail --retry 3 --retry-delay 5 -C - -o "$FILE" "$URL" || die "download
 
 if verify; then
   ok "verified: size $bytes, md5 $md5"
-  printf '%s  %s\n' "$(sha256_of "$FILE")" "$(basename "$FILE")" > "$FILE.sha256"
+  {
+    printf 'build\t%s\nrelease\t%s\nkind\t%s\nbase\t%s\n' "$build" "$release" "$kind" "$base"
+    printf 'name\t%s\nurl\t%s\nbytes\t%s\nmd5\t%s\nsha256\t%s\n' "$(basename "$path")" "$URL" "$bytes" "$md5" "$(sha256_of "$FILE")"
+  } > "$FILE.origin"
   ok "saved: $FILE"
 else
   die "size or md5 does not match donors.tsv: $FILE (got $(wc -c < "$FILE" | tr -d ' ') bytes, md5 $(md5_of "$FILE"))"

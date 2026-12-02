@@ -24,12 +24,17 @@ and can be applied to an unpacked copy of the previous system. If the 5.0.1 OTA 
 block-based, it needs a bit-exact image of `KNX01S` underneath; whether that can be rebuilt is
 decided when the file is opened. If not, rung 4 is skipped and 5.0.2 follows 4.4W.2 directly.
 
-A userdebug build of the 4.4W generation is also archived (`KKWT`, test-keys). It is not a
-release, so it is not a rung, but it is the working vehicle for rung 1: its `init` does not
-insist on SELinux, `adbd` runs as root, and it can be compared file by file with `KGW42N`.
+A userdebug factory image of the same generation is also archived (`KKWT`, test-keys). It is not
+a release, so it is not a rung. Unpacked, it is an earlier platform snapshot (API level 19, Wear
+components from build 1152251) with Motorola's factory test apps. It serves as a source of debug
+tools (`su`, `strace`, `procrank`) and for comparison.
 
-The "Android Wear 1.x" numbers are those of the home app inside each image. They are recorded per
-rung once the image has been unpacked, not guessed here.
+The "Android Wear 1.x" numbers are those of the home app (`com.google.android.wearable.app`)
+inside each image, recorded once the image has been unpacked:
+
+| Rung | Build | Home app version |
+|---|---|---|
+| 1 | `KGW42N` | 1.0.1.1387258 |
 
 ## What each rung is expected to add
 
@@ -38,7 +43,7 @@ rung once the image has been unpacked, not guessed here.
 | 1 | Everything hardware: boot chain, kernel, storage layout, display, GPU, touch, buttons, sensors, charging, Bluetooth. Screen shape and density (220×176 against 320×290). |
 | 2 | A maintenance build. Mostly a test of how cheaply a finished rung can be repeated with another image. |
 | 3 | Offline OTA application. Platform additions of 4.4W.2 (GPS and offline music support for watches). |
-| 4 | ART and its ahead-of-time compiler on 243 MiB. SELinux enforcing for the whole system. The donor GPU libraries change with the platform. |
+| 4 | ART and its ahead-of-time compiler on 243 MiB. SELinux enforcing for the whole system, and an `init` that is expected to accept a kernel without SELinux only in debug builds (the 4.4W `init` accepts it in the release build). The donor GPU libraries change with the platform. |
 | 5 | Maintenance build of 5.0. |
 | 6 | 5.1: Wi-Fi support on watches, always-on apps. |
 | 7 | The system partition of the donor becomes squashfs somewhere in the 5.1.1 builds (to be confirmed per image). |

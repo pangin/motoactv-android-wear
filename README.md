@@ -31,7 +31,7 @@ Moto 360 hardware (kernel, boot image, hardware abstraction layers, device confi
 | Rung | Release | Android | Build | Donor image | Status |
 |---|---|---|---|---|---|
 | 0 | stock | 2.3.4 | — | — | **in progress**: backup, measurements, build environment |
-| 1 | 4.4W.1 | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | next |
+| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **donor unpacked and analysed** |
 | 2 | 4.4W.1 | 〃 | `KGW42R` | factory image | |
 | 3 | 4.4W.2 | 〃 | `KNX01S` | incremental OTA on `KGW42R` | |
 | 4 | 5.0.1 | 5.0, API 21 | `LWX48T` | incremental OTA on `KNX01S` | |

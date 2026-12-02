@@ -125,10 +125,11 @@ From the donor image, per rung:
 | | sensor hub, voice and Wi-Fi firmware of the donor | input device configuration for the touch controller and keys |
 | | features the watch lacks, in the permissions files (microphone, gyroscope, heart rate) | display density and screen shape overrides for 220×176 |
 
-The ramdisk is built here. Its `init` must tolerate a kernel without SELinux, which a release
-build of Android 4.4 does not: it reboots into recovery when the policy cannot be loaded. The
-`init` of the userdebug donor build is expected to skip SELinux on such a kernel; that is checked
-when the image is unpacked.
+The ramdisk is built here. Its `init` must tolerate a kernel without SELinux. For the 4.4W rungs
+the donor's own release `init` is expected to: it carries the code that skips SELinux when
+`/sys/fs/selinux` is missing (it reads `ro.boot.selinux`, which only that code path uses). From
+Android 5.0 on that code is expected to be compiled into debug builds only, so rungs 4 and above
+need either an `init` built from the matching AOSP source or a kernel with SELinux.
 
 ## 6. Memory (open)
 
