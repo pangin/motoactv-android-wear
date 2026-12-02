@@ -8,6 +8,7 @@ themselves are built from your own backup and are not stored in the repository.
 | Image | What it is | State |
 |---|---|---|
 | [`cwm-adb/`](cwm-adb/) | The ClockworkMod recovery found on rooted MOTOACTVs, made reachable over adb | works |
+| [`probe/`](probe/) | A test bench for kernels: the stock boot ramdisk with a minimal `init.rc` | works with ClockworkMod's kernel and with a kernel built here |
 
 ## cwm-adb: a recovery you can talk to
 
@@ -44,6 +45,39 @@ keeps working as before.
 What the slot environment is good for: it is a second, independent system with a root shell that
 does not depend on the stock firmware's system partition. What it is not good for: staying in it.
 Nothing manages charging there (the battery status reads `Unknown`).
+
+## probe: testing a kernel
+
+ClockworkMod's ramdisk is 1 MB, too big to pair with a kernel larger than its own and stay under
+the size known to boot. `probe` uses the stock boot ramdisk instead (140 kB): the stock `init`,
+`adbd` and `ueventd`, with an `init.rc` that
+
+- mounts the stock system partition read-only for its shell and tools, and nothing else on flash,
+- writes `eth_adb` to `/dev/usb_device_mode`, as `cwm-adb` does,
+- reboots into the stock firmware after three minutes unless `/tmp/stay` exists.
+
+```
+slot/probe/build.sh cwm-adb.img <stock boot.img> test.img zImage   # nothing is written to the watch
+scripts/slot-test.sh test.img                                       # one write, one reboot, back to stock
+scripts/slot-write.sh cwm-adb.img                                   # put the usual image back
+```
+
+`slot-test.sh` checks the watch, writes the slot, reboots into it, collects the kernel version, log,
+mounts and memory into `$ACTV_PRIVATE/slot-tests/`, and reboots back. It tells the slot from the
+stock firmware by the kernel command line (`p1(mbmloader)` only appears in images built here).
+Measured on 2026-12-03: adb answers 47 s after `adb reboot recovery`, the stock firmware is back
+about 100 s after the start. Results: [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md).
+
+If the watch does not come back within six minutes, in this order:
+
+1. Hold START + POWER for about 7 s (hard power-off), then power on normally.
+2. If it boots into the slot again and hangs again, the recovery request is sticky on this
+   bootloader. Enter fastboot (watch off and unplugged, VOLUME DOWN + POWER for about 7 s, then
+   plug in) and write the saved image back: `fastboot flash recovery <saved image>`, then
+   `fastboot reboot`. Never `fastboot reboot-bootloader`.
+
+Step 2 relies on community reports and has not been needed on this unit yet. Which of the two
+cases applies is exactly what the first failed kernel test will measure.
 
 ## Writing and restoring
 

@@ -2,9 +2,10 @@
 
 Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting from the very first one.
 
-> **Status: rung 0.** The watch is backed up and measured, and its recovery slot now boots an image
-> repacked here that gives a root shell over adb and returns to the stock firmware on `adb reboot`.
-> No Android Wear code has run on it yet. Progress is tracked in [`rungs/`](rungs/).
+> **Status: rung 1, step 1a.** The watch is backed up and measured. A kernel built here from
+> Motorola's source boots from the recovery slot and gives a root shell over adb, and the watch
+> returns to its untouched stock firmware on `adb reboot`. The first donor image is unpacked and
+> analysed. No Android Wear code has run on the watch yet. Progress: [`rungs/`](rungs/).
 
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
 Moto 360 1세대의 시스템 이미지를 가장 초기 빌드(4.4W.1, KGW42N)부터 한 단계씩 올려 가며 옮깁니다.
@@ -30,8 +31,8 @@ Moto 360 hardware (kernel, boot image, hardware abstraction layers, device confi
 
 | Rung | Release | Android | Build | Donor image | Status |
 |---|---|---|---|---|---|
-| 0 | stock | 2.3.4 | — | — | **in progress**: backup, measurements, build environment |
-| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **donor unpacked and analysed** |
+| 0 | stock | 2.3.4 | — | — | **nearly done**: backup, measurements, stock kernel rebuilt from source |
+| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: donor analysed, a kernel built here boots from the slot |
 | 2 | 4.4W.1 | 〃 | `KGW42R` | factory image | |
 | 3 | 4.4W.2 | 〃 | `KNX01S` | incremental OTA on `KGW42R` | |
 | 4 | 5.0.1 | 5.0, API 21 | `LWX48T` | incremental OTA on `KNX01S` | |

@@ -6,8 +6,11 @@
   bootimg.py cat    <image> <path>          print one ramdisk file
   bootimg.py unpack <image> <directory>     write kernel, ramdisk.cpio.gz and header.json
   bootimg.py pack   <directory> <image>     build an image from kernel, ramdisk.cpio.gz and header.json
-  bootimg.py edit   <image> <new image> [--put PATH=FILE] [--mode PATH=OCTAL] [--rm PATH]
-                                            copy an image, changing files inside its ramdisk
+  bootimg.py edit   <image> <new image> [--kernel FILE] [--ramdisk-from IMAGE]
+                                        [--put PATH=FILE] [--mode PATH=OCTAL] [--rm PATH]
+                                            copy an image (header and command line included),
+                                            replacing the kernel, the ramdisk, and/or files
+                                            inside the ramdisk
 
 The MOTOACTV bootloader loads plain version 0 images: page size 2048, kernel at 0x10008000,
 ramdisk at 0x11000000, tags at 0x10000100.
@@ -219,7 +222,10 @@ def cmd_pack(args):
 
 def cmd_edit(args):
     img = read_image(args.image)
-    entries, trailer = ramdisk_archive(img)
+    ramdisk_source = read_image(args.ramdisk_from) if args.ramdisk_from else img
+    entries, trailer = ramdisk_archive(ramdisk_source)
+    if args.ramdisk_from:
+        print("ramdisk  taken from %s (%d entries)" % (args.ramdisk_from, len(entries)))
     by_name = {e["name"]: e for e in entries}
 
     def split(spec):
@@ -257,11 +263,21 @@ def cmd_edit(args):
         e["mode"] = (e["mode"] & 0o170000) | int(value, 8)
         print("mode     %s %04o" % (name, e["mode"] & 0o7777))
 
-    ramdisk = gzip.compress(cpio_build(entries, trailer), compresslevel=9, mtime=0)
-    image = build_image(img["header"], img["kernel"], ramdisk, img["second"])
+    kernel = img["kernel"]
+    if args.kernel:
+        with open(args.kernel, "rb") as f:
+            kernel = f.read()
+        if struct.unpack_from("<I", kernel, 0x24)[0] != 0x016F2818:
+            sys.exit("%s: not an ARM zImage (no magic at offset 0x24)" % args.kernel)
+        print("kernel   %d -> %d bytes" % (len(img["kernel"]), len(kernel)))
+    if args.put or args.mode or args.rm:
+        ramdisk = gzip.compress(cpio_build(entries, trailer), compresslevel=9, mtime=0)
+    else:
+        ramdisk = ramdisk_source["ramdisk"]            # untouched: keep the original bytes
+    image = build_image(img["header"], kernel, ramdisk, img["second"])
     write_image(args.new_image, image, args.limit)
-    print("%s: %d bytes (kernel %d unchanged, ramdisk %d -> %d), limit %d"
-          % (args.new_image, len(image), len(img["kernel"]), len(img["ramdisk"]), len(ramdisk), args.limit))
+    print("%s: %d bytes (kernel %d, ramdisk %d -> %d), limit %d"
+          % (args.new_image, len(image), len(kernel), len(img["ramdisk"]), len(ramdisk), args.limit))
 
 
 def main():
@@ -285,6 +301,8 @@ def main():
     p = sub.add_parser("edit")
     p.add_argument("image")
     p.add_argument("new_image")
+    p.add_argument("--kernel", metavar="FILE", help="replace the kernel with this zImage")
+    p.add_argument("--ramdisk-from", metavar="IMAGE", help="start from the ramdisk of this boot image")
     p.add_argument("--put", action="append", metavar="PATH=FILE", help="add or replace a ramdisk file")
     p.add_argument("--mode", action="append", metavar="PATH=OCTAL", help="set the permission bits of a ramdisk file")
     p.add_argument("--rm", action="append", metavar="PATH", help="remove a ramdisk file")

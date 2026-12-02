@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # fetch-sources.sh — clone the kernel trees and the cross compiler into the source volume.
 #
-#   kernel/fetch-sources.sh [name ...]      default: g2 toolchain
+#   kernel/fetch-sources.sh [name ...]      default: g2 g2-gpl toolchain g2-merged
 #   kernel/fetch-sources.sh --list
 #
 # Trees are cloned at a pinned commit so that patches in kernel/patches always apply.
+#
+# g2-merged is the tree the MOTOACTV kernels are built from. Neither public copy of Motorola's
+# source is complete on its own:
+#   g2      Bdaman80/BDA-ACTV. Its first commit is Motorola's 2011 release, complete.
+#   g2-gpl  yuriy-filatov/motoactv. Motorola's 2012 release, newer in 45 board files, but the
+#           mirror was made on a case-insensitive file system: 1,104 files are missing, among them
+#           every assembly file (.S, swallowed by the *.s ignore rule) and scripts/Makefile.lib.
+# g2-merged is the 2011 release with every file of the 2012 release copied over it.
 
 . "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
@@ -20,18 +28,40 @@ minnow-m|https://android.googlesource.com/kernel/omap|android-omap-minnow-3.10-m
 '
 # The Android prebuilt cross compiler of the Gingerbread years, served as a tarball of one directory.
 TOOLCHAIN_URL='https://android.googlesource.com/platform/prebuilt/+archive/refs/heads/gingerbread/linux-x86/toolchain/arm-eabi-4.4.3.tar.gz'
+# First commit of BDA-ACTV ("Base", 2012-01-22): Motorola's 2011 source release, unmodified.
+G2_BASE=2ca0fbc39d
+G2_GPL_KERNEL=g2-gpl/kernel-omap3/kernel/omap3
 
 if [ "${1:-}" = "--list" ]; then
   printf '%s\n' "$SOURCES" | awk -F'|' 'NF==5 {printf "%-10s %-52s %s\n", $1, $2, $3}'
   echo "toolchain  arm-eabi-4.4.3 (AOSP prebuilt)"
+  echo "g2-merged  g2 at $G2_BASE with $G2_GPL_KERNEL copied over it"
   exit 0
 fi
 
-[ $# -gt 0 ] || set -- g2 toolchain
+[ $# -gt 0 ] || set -- g2 g2-gpl toolchain g2-merged
 ensure_volumes
 ensure_image "$TOOLS_IMG" "$KDIR/docker/tools.Dockerfile"
 
 for name in "$@"; do
+  if [ "$name" = g2-merged ]; then
+    log "g2-merged: g2 at $G2_BASE, then $G2_GPL_KERNEL over it"
+    in_tools "set -e
+      test -d /src/g2/.git && test -f /src/$G2_GPL_KERNEL/Makefile || { echo 'fetch g2 and g2-gpl first' >&2; exit 1; }
+      rm -rf /src/g2-merged.tmp && mkdir -p /src/g2-merged.tmp
+      git -C /src/g2 archive $G2_BASE | tar -x -C /src/g2-merged.tmp
+      base=\$(find /src/g2-merged.tmp -type f | wc -l)
+      cp -a /src/$G2_GPL_KERNEL/. /src/g2-merged.tmp/
+      for f in scripts/Makefile.lib arch/arm/kernel/entry-armv.S arch/arm/mach-omap2/sleep34xx.S drivers/misc/msp430.c; do
+        test -f /src/g2-merged.tmp/\$f || { echo \"merged tree is missing \$f\" >&2; exit 1; }
+      done
+      total=\$(find /src/g2-merged.tmp -type f | wc -l)
+      test \"\$total\" -ge 31500 || { echo \"merged tree has only \$total files\" >&2; exit 1; }
+      rm -rf /src/g2-merged && mv /src/g2-merged.tmp /src/g2-merged
+      echo \"files: \$base from the 2011 release, \$total after the 2012 release was copied over\"" \
+      || die "merging failed"
+    continue
+  fi
   if [ "$name" = toolchain ]; then
     log "toolchain arm-eabi-4.4.3"
     in_tools "set -e; d=/src/toolchain/arm-eabi-4.4.3; [ -x \$d/bin/arm-eabi-gcc ] && { echo already present; exit 0; }

@@ -60,13 +60,21 @@ stock firmware ── scripts/slot-write.sh ──► image in the slot
       └──────────────────────────────── slot environment (adb, root)
 ```
 
+`scripts/slot-test.sh` runs one turn of it and records what the slot reports. A kernel built here
+went through it on 2026-12-03 with the `probe` ramdisk (`slot/probe`): adb 47 s after the reboot,
+back on the stock firmware after about 100 s.
+
+Size budget, until the bootloader's limit is measured: the largest image known to boot from the
+slot is 3,596,288 bytes. The stock kernel rebuilt here is 2.8 MB, the `wear-4.4` variant 2.95 MB,
+which leaves 600 to 800 kB for a ramdisk.
+
 ## 3. Kernel (decided for the 4.4W rungs, open above)
 
 Sources that exist, with the PowerVR kernel driver each one carries (read from the trees):
 
 | Tree | Linux | PowerVR kernel driver | What it is |
 |---|---|---|---|
-| `Bdaman80/BDA-ACTV` | 2.6.32.9 | 1.6.16.4061 | MOTOACTV source from Motorola's GPL release, with community changes |
+| `Bdaman80/BDA-ACTV` + `yuriy-filatov/motoactv` | 2.6.32.9 | 1.6.16.4061 | MOTOACTV source: Motorola's 2011 and 2012 GPL releases, merged because neither public copy is complete (see [`../kernel/`](../kernel/)) |
 | `Quarx2k/jordan-kernel` `2.6.32-ion` | 2.6.32.9 | 1.8@785978 | Motorola Defy, same SoC and same Motorola kernel lineage |
 | `Quarx2k/jordan-kernel` `AeroKernel` | 2.6.32.9 | 1.10 MAIN@956079 | Defy kernel of the CyanogenMod 10 and 11 years (last commit 2015-04) |
 | `Quarx2k/jordan-kernel` `3.0-defy` | 3.0.8 | 1.8@785978 | Defy on a newer kernel |
@@ -74,7 +82,10 @@ Sources that exist, with the PowerVR kernel driver each one carries (read from t
 | `kernel/omap` `android-omap-minnow-3.10-lollipop-wear-release` | 3.10 | 1.12@2917986, `MOT_BUILD=3` | Moto 360, Android 5.x |
 | `kernel/omap` `android-omap-minnow-3.10-marshmallow-mr1-wear-release` | 3.10 | 1.12@2917986, `MOT_BUILD=4` | Moto 360, Android 6.0.1 |
 
-The 4.4W rungs use a **2.6.32.9 kernel built from the MOTOACTV source**:
+The 4.4W rungs use a **2.6.32.9 kernel built from the MOTOACTV source**. It builds in local
+Docker from the merged tree, matches the shipped kernel symbol for symbol with the stock
+configuration, and boots from the slot (see [`../rungs/00-baseline.md`](../rungs/00-baseline.md)
+and [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). Why this kernel:
 
 - Every board driver stays the one that shipped: display, touch, PMIC, MSP430, Wi-Fi, audio, and
   above all the charging path. Charging constants from another device must never reach this

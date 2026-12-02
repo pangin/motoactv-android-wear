@@ -1,0 +1,37 @@
+# Probe for the recovery slot (motoactv-android-wear, slot/probe).
+#
+# Runs with the init, adbd and ueventd of the stock boot image. Mounts the stock system partition
+# read-only for its shell and tools, mounts nothing writable on flash, puts adbd on USB, and
+# reboots into the stock firmware after three minutes unless /tmp/stay exists.
+
+on early-init
+    start ueventd
+
+on init
+    export PATH /sbin:/system/sbin:/system/bin:/system/xbin
+    export LD_LIBRARY_PATH /system/lib
+    export ANDROID_ROOT /system
+    export ANDROID_DATA /data
+    symlink /system/etc /etc
+    mkdir /system
+    mkdir /tmp
+    mount tmpfs tmpfs /tmp mode=0755
+
+on fs
+    mount ext3 mmc@system /system ro
+
+on boot
+    start usbmode
+    start autoreturn
+    start adbd
+
+service ueventd /sbin/ueventd
+    critical
+
+service usbmode /system/bin/sh /usbmode.sh
+    oneshot
+
+service autoreturn /system/bin/sh /autoreturn.sh
+    oneshot
+
+service adbd /sbin/adbd

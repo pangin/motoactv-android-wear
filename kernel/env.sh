@@ -15,9 +15,36 @@ TOOLS_IMG=actv-tools
 KDIR="$ACTV_ROOT/kernel"
 
 ensure_image() {  # ensure_image <image> <dockerfile>
-  docker_ image inspect "$1" >/dev/null 2>&1 && return 0
-  log "building docker image $1"
-  docker_ build -q -t "$1" -f "$(hostpath "$2")" "$(hostpath "$KDIR/docker")" >/dev/null || die "docker build of $1 failed"
+  local try
+  for try in 1 2 3; do
+    docker_ image inspect "$1" >/dev/null 2>&1 && return 0
+    log "building docker image $1 (attempt $try)"
+    docker_ build -q -t "$1" -f "$(hostpath "$2")" "$(hostpath "$KDIR/docker")" >/dev/null && return 0
+    sleep 30
+  done
+  die "docker build of $1 failed"
+}
+
+# docker run, tried again when the engine itself fails. An overloaded Docker Desktop answers API
+# calls with errors such as "502 Bad Gateway"; docker run then exits with 125 before or while the
+# container starts. Any other status belongs to the command in the container and is passed on.
+# After a timeout the engine may still start the container on its own, so before a new attempt
+# any container left over from the previous one is waited for: two copies must never work on the
+# same files at the same time.
+docker_run() {
+  local try rc ids
+  for try in 1 2 3 4 5; do
+    docker_ run --label actv-run=1 "$@"; rc=$?
+    [ "$rc" -ne 125 ] && return "$rc"
+    warn "docker could not run the container (attempt $try of 5)"
+    ids="$(docker_ ps -q --filter label=actv-run=1 2>/dev/null)"
+    if [ -n "$ids" ]; then
+      warn "waiting for a container the engine started anyway: $ids"
+      docker_ wait $ids >/dev/null 2>&1
+    fi
+    sleep 30
+  done
+  return 125
 }
 ensure_volumes() {
   local v
@@ -28,9 +55,9 @@ ensure_volumes() {
 
 # Run a shell command in the tools image with the source volume writable.
 in_tools() {
-  docker_ run --rm -v "$SRC_VOL:/src" -v "$OUT_VOL:/out" -v "$(hostpath "$ACTV_ROOT"):/repo:ro" "$TOOLS_IMG" bash -c "$1"
+  docker_run --rm -v "$SRC_VOL:/src" -v "$OUT_VOL:/out" -v "$(hostpath "$ACTV_ROOT"):/repo:ro" "$TOOLS_IMG" bash -c "$1"
 }
 # Run a shell command in the build image: sources read-only, output writable.
 in_kbuild() {
-  docker_ run --rm -v "$SRC_VOL:/src:ro" -v "$OUT_VOL:/out" -v "$(hostpath "$ACTV_ROOT"):/repo:ro" "$KBUILD_IMG" bash -c "$1"
+  docker_run --rm -v "$SRC_VOL:/src:ro" -v "$OUT_VOL:/out" -v "$(hostpath "$ACTV_ROOT"):/repo:ro" "$KBUILD_IMG" bash -c "$1"
 }

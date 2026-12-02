@@ -8,7 +8,7 @@ the tools every later rung uses.
 - [x] Identify the unit and its firmware
 - [x] Back up every partition, verified
 - [x] Record the hardware facts the port depends on ([`../docs/hardware.md`](../docs/hardware.md))
-- [ ] Build the stock kernel from source and compare it with the one on the watch
+- [x] Build the stock kernel from source and compare it with the one on the watch
 - [x] Recovery slot round trip with the image already in it (what remains is listed in the architecture notes)
 - [ ] Confirm that the watch charges while powered off, as it is now
 
@@ -82,6 +82,28 @@ to the slot (old content saved, read-back identical). This is the first write to
 | `adb reboot` | stock firmware with adb 51 s later, battery `Full`, `misc` still `0xFF` |
 
 The whole cycle now runs from the host, without touching the watch.
+
+### 2026-12-03: the stock kernel, rebuilt from source
+
+First attempt in GitHub Actions: the build environment worked, the source did not. The public
+mirror of Motorola's 2012 release lacks 1,104 files (see [`../kernel/`](../kernel/)). The fix is
+a merged tree: Motorola's 2011 release from the first commit of `Bdaman80/BDA-ACTV`, with every
+file of the 2012 release copied over it. From then on the build runs in local Docker only.
+
+| | Kernel on the watch | Built here, `mapphone_defconfig` |
+|---|---|---|
+| Release string | `2.6.32.9-g14d91d3` | `2.6.32.9` (`-g14d91d3` with the `wear-4.4` fragment) |
+| Compiler | gcc 4.4.0 | gcc 4.4.3 (AOSP `arm-eabi-4.4.3`) |
+| zImage | 2,804,568 B | 2,792,112 B |
+| Function symbols | 19,833 | 19,842, of which 19,821 by the same name |
+| Read-only data symbols | 9,109 | 9,083, of which 9,076 by the same name |
+
+The function symbols that differ are, nearly all, compiler-numbered constants (`C.146` here is
+`C.149` there). Build: 0 errors, 86 warnings, about five minutes for `zImage` (`scripts/symdiff.py`
+compares a `System.map` with `/proc/kallsyms` taken from the watch).
+
+The merged tree with the stock configuration rebuilds the kernel Motorola shipped, to within what a
+different compiler and a slightly newer release of the sources explain.
 
 ### Two bugs found while writing the backup script
 

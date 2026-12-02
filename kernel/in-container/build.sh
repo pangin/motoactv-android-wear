@@ -15,6 +15,8 @@ FRAGMENT="/repo/kernel/configs/$VARIANT.fragment"
 JOBS="$(nproc)"
 
 "${CROSS_COMPILE}gcc" --version | head -1
+test -f "$SRC/Makefile" -a -f "$SRC/scripts/Makefile.lib" \
+  || { echo "$SRC is missing or incomplete (run kernel/fetch-sources.sh)" >&2; exit 1; }
 mkdir -p "$OUT"
 
 make -C "$SRC" O="$OUT" mapphone_defconfig >/dev/null
@@ -23,7 +25,9 @@ if [ "$VARIANT" != stock ]; then
   [ -f "$FRAGMENT" ] || { echo "no such fragment: $FRAGMENT" >&2; exit 1; }
   # A later line overrides an earlier one when kconfig reads .config, so appending is enough.
   grep -E '^(CONFIG_|# CONFIG_)' "$FRAGMENT" >> "$OUT/.config"
-  yes "" | make -C "$SRC" O="$OUT" oldconfig >/dev/null
+  # Answer every new question with its default. `yes` dies of SIGPIPE when make is done, which
+  # pipefail would report as a failure, hence the `|| true`.
+  { yes "" || true; } | make -C "$SRC" O="$OUT" oldconfig >/dev/null
   # Fail loudly if kconfig dropped something we asked for (a missing dependency, a typo).
   missing=0
   while IFS= read -r line; do

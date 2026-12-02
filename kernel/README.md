@@ -1,20 +1,73 @@
 # Kernel
 
-Build environment and patches for the kernels the rungs use. Kernel source trees are not stored
-here: the scripts clone them into a Docker volume and this directory holds only what is ours
-(configuration fragments and patches, GPL-2.0 like the kernel itself).
+Build environment and configuration for the kernels the rungs use. Kernel source trees are not
+stored here: the scripts clone them into a Docker volume, and this directory holds only what is
+ours (configuration fragments, patches, scripts; GPL-2.0 like the kernel itself).
 
 Which kernel and why: [`../docs/architecture.md`](../docs/architecture.md), section 3.
 
-## Sources
+## Building
 
-| Name | Repository | Branch | Used for |
-|---|---|---|---|
-| `g2` | `Bdaman80/BDA-ACTV` | `master` | MOTOACTV 2.6.32.9, base of the 4.4W rungs |
-| `defy` | `Quarx2k/jordan-kernel` | `AeroKernel` | reference: Android 4.x on the same kernel lineage, PowerVR 1.10 driver |
-| `minnow-kk` | `android.googlesource.com/kernel/omap` | `android-omap-minnow-3.10-kitkat-wear` | reference: donor kernel, PowerVR 1.12 driver, Android sync |
+Everything runs in local Docker. Source trees and build output live in two Docker volumes
+(`actv-src`, `actv-out`), not on the host: a kernel tree has file names that differ only in case,
+which neither Windows nor a default macOS volume can hold.
+
+```
+kernel/fetch-sources.sh                    # clone the trees and the cross compiler, merge the MOTOACTV tree
+kernel/kbuild.sh --variant stock           # mapphone_defconfig as Motorola shipped it
+kernel/kbuild.sh --variant wear-4.4        # plus configs/wear-4.4.fragment
+kernel/kbuild.sh --cp wear-4.4 arch/arm/boot/zImage zImage
+```
+
+| Piece | What |
+|---|---|
+| [`docker/kbuild.Dockerfile`](docker/kbuild.Dockerfile) | Ubuntu 14.04: make 3.81 and perl 5.18, which a 2.6.32 tree expects, plus the i386 libraries the 32-bit cross compiler needs |
+| [`docker/tools.Dockerfile`](docker/tools.Dockerfile) | current Debian for cloning and unpacking |
+| [`in-container/build.sh`](in-container/build.sh) | one variant: defconfig, fragment, `oldconfig`, a check that every fragment line survived, `zImage` |
+| [`configs/`](configs/) | configuration fragments, one per variant |
+| cross compiler | `arm-eabi-4.4.3` from the AOSP prebuilts of the Gingerbread years; the stock kernel was built with gcc 4.4.0 |
+
+## The MOTOACTV source tree
+
+Motorola published the MOTOACTV kernel twice, both times on SourceForge (`motoactv.motorola`),
+where downloads now sit behind a browser challenge. Two copies are on GitHub, and neither is
+complete on its own:
+
+| Name | Repository | What it is |
+|---|---|---|
+| `g2` | `Bdaman80/BDA-ACTV` | Its first commit (`2ca0fbc39d`, 2012-01-22) is Motorola's 2011 release, complete: 31,561 files. Later commits are community changes (overclocking, a CPU governor) and are not used. |
+| `g2-gpl` | `yuriy-filatov/motoactv` | Motorola's 2012 release, in a mirror made on a case-insensitive file system. 1,104 files are missing: every assembly file (`.S`, swallowed by the kernel's own `*.s` ignore rule), `scripts/Makefile.lib`, and the upper-case half of netfilter pairs such as `xt_CONNMARK.h` / `xt_connmark.h`. |
+| `g2-merged` | built by `fetch-sources.sh` | the 2011 release with every file of the 2012 release copied over it |
+
+Of the files both copies have, 30,412 are identical and 45 differ. The differences are all in
+MOTOACTV-specific code and add 1,662 lines while removing 440: board files, the CPCAP USB
+detection, the panel driver, the touch controller, the MSP430 driver, Bluetooth L2CAP. That is
+why the 2012 release is taken to be the newer one and is laid on top.
+
+Known gap: 17 assembly files that Motorola modified (among them `arch/arm/mach-omap2/sleep34xx.S`,
+the OMAP3 suspend code, and `arch/arm/kernel/entry-armv.S`) exist only in the 2011 release. If the
+2012 release changed them, those changes are lost until the original archive is fetched from
+SourceForge by hand.
 
 ## Status
 
-Nothing is built yet. The first target is the stock kernel rebuilt from source without changes,
-compared against the kernel on the watch, so that every later difference is one we made.
+| Variant | Configuration | zImage | Release string | On the watch |
+|---|---|---|---|---|
+| `stock` | `mapphone_defconfig` | 2,792,112 B | `2.6.32.9` | boots from the recovery slot (2026-12-03) |
+| `wear-4.4` | plus [`configs/wear-4.4.fragment`](configs/wear-4.4.fragment): ext4, FUSE, `/proc/config.gz` | 2,951,632 B | `2.6.32.9-g14d91d3`, as the stock kernel, so that the stock modules load | not tried yet |
+
+Each variant builds in about five minutes on an idle machine, with 0 errors. Compared with the
+kernel on the watch (`scripts/symdiff.py` against `/proc/kallsyms`), the `stock` variant has
+19,821 of the 19,833 function symbols by name; the rest are compiler-numbered constants.
+
+Under heavy load from other containers Docker Desktop may answer `502 Bad Gateway` and still start
+the container later. `env.sh` therefore retries `docker run` on exit status 125 and first waits for
+any container a failed attempt left running.
+
+## Other trees
+
+| Name | Repository | Branch | Used for |
+|---|---|---|---|
+| `defy` | `Quarx2k/jordan-kernel` | `AeroKernel` | reference: Android 4.x on the same kernel lineage, PowerVR 1.10 driver |
+| `defy-ion` | `Quarx2k/jordan-kernel` | `2.6.32-ion` | reference: PowerVR 1.8 driver |
+| `minnow-kk`, `minnow-l`, `minnow-m` | `android.googlesource.com/kernel/omap` | the three Moto 360 branches | reference: donor kernels, PowerVR 1.12 driver, Android sync |
