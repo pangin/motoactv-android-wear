@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # slot-test.sh — boot an image from the recovery slot once, collect facts, come back.
 #
-#   scripts/slot-test.sh <image> [label]
+#   scripts/slot-test.sh <image> [label] [seconds]
+#
+# With [seconds], the Android log is streamed for that long before anything is collected, for
+# images whose userspace keeps starting after adb is up.
 #
 # The image has to start adbd on USB by itself, as slot/probe does. In order:
 #   1. checks on the stock firmware: root, battery, an empty recovery request block (misc)
@@ -11,23 +14,34 @@
 #   5. adb reboot, wait for the stock firmware, check misc and the battery again
 # Results go to $ACTV_PRIVATE/slot-tests/<time>-<label>/. They contain the serial number: keep private.
 #
-# The slot is told apart from the stock firmware by the kernel command line: images built here
-# carry the full partition list (p1(mbmloader)...), the bootloader's default starts at p6(pds).
+# The slot is told apart from the stock firmware by the product name (ro.product.device): the
+# stock firmware is G2, the probe has none and the port reports the donor's (minnow).
 #
 # The image stays in the slot afterwards. Put the previous one back with scripts/slot-write.sh.
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-[ $# -ge 1 ] || { sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 1; }
-IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"
+[ $# -ge 1 ] || { sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 1; }
+IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"
 OUT="$ACTV_PRIVATE/slot-tests/$(date +%Y%m%d-%H%M%S)-$LABEL"
 mkdir -p "$OUT"
 exec > >(tee -a "$OUT/log.txt") 2>&1
 t0=$(date +%s)
 el() { echo "$(( $(date +%s) - t0 ))s"; }
 
-in_slot()  { ash 'cat /proc/cmdline' | grep -q 'p1(mbmloader)'; }
-in_stock() { [ "$(ash getprop ro.hardware)" = mapphone_umts ] && ! in_slot; }
+# Whatever answers is asked for its product name, which works in every environment so far:
+# G2 is the stock firmware, anything else came from the slot. adb may still be settling right
+# after it appears, so the question is repeated a few times.
+product() {
+  local i p
+  for i in 1 2 3 4 5; do
+    p="$(ash getprop ro.product.device)"
+    [ -n "$p" ] && { echo "$p"; return; }
+    adb_ wait-for-device </dev/null
+  done
+}
+in_stock() { [ "$(product)" = G2 ]; }
+in_slot()  { local p; p="$(product)"; [ -n "$p" ] && [ "$p" != G2 ]; }
 misc_head() { ash 'busybox hexdump -n 16 -e "16/1 \"%02x\""  /dev/block/mmcblk1p15'; }
 
 # ── 1. checks ───────────────────────────────────────────────────────────────
@@ -47,6 +61,11 @@ timeout 60 adb wait-for-disconnect </dev/null
 if timeout 240 adb wait-for-device </dev/null && in_slot; then
   ok "$(el) the slot answers over adb"
   ash 'touch /tmp/stay'                      # stop the probe's automatic return while we look
+  if [ "$OBSERVE" -gt 0 ]; then
+    log "$(el) streaming the Android log for $OBSERVE s"
+    MSYS_NO_PATHCONV=1 timeout "$OBSERVE" adb logcat -v threadtime </dev/null 2>&1 | tr -d '\r' > "$OUT/logcat-live.txt"
+    echo "live log: $(grep -c . "$OUT/logcat-live.txt") lines"
+  fi
   ash 'cat /proc/version'      | tee "$OUT/version.txt"
   ash 'cat /proc/cmdline'      > "$OUT/cmdline.txt"
   ash 'cat /proc/uptime'       | tee "$OUT/uptime.txt"
@@ -58,6 +77,15 @@ if timeout 240 adb wait-for-device </dev/null && in_slot; then
   ash 'cat /sys/class/graphics/fb0/modes; cat /proc/pvr/version' > "$OUT/display.txt" 2>&1
   ash 'cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/battery/status' > "$OUT/battery.txt"
   ash 'ps'                     > "$OUT/ps.txt"
+  ash 'cat /proc/filesystems'  > "$OUT/filesystems.txt"
+  ash 'ls -l /proc/config.gz'  > "$OUT/config-gz.txt" 2>&1
+  ash 'getprop'                > "$OUT/getprop.txt"
+  # The 2.3.4 logcat does not return from -d in the probe environment (it keeps polling):
+  # bound it from the host side.
+  MSYS_NO_PATHCONV=1 timeout 30 adb shell 'logcat -d -v threadtime' </dev/null 2>&1 | tr -d '\r' > "$OUT/logcat.txt"
+  ash 'killall logcat 2>/dev/null; busybox killall logcat 2>/dev/null' >/dev/null
+  echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
+  echo "processes: $(grep -c . "$OUT/ps.txt"), logcat lines: $(grep -c . "$OUT/logcat.txt")"
   grep -E 'MemTotal|MemFree' "$OUT/meminfo.txt"
   echo "kernel log: $(wc -l < "$OUT/dmesg.txt") lines, errors/oops: $(grep -c -i -E 'oops|bug:|panic|error' "$OUT/dmesg.txt")"
   RESULT=slot-ok

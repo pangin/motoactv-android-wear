@@ -39,11 +39,27 @@ if [ "${1:-}" = "--list" ]; then
   exit 0
 fi
 
-[ $# -gt 0 ] || set -- g2 g2-gpl toolchain g2-merged
+[ $# -gt 0 ] || set -- g2 g2-gpl toolchain g2-merged g2-wear
 ensure_volumes
 ensure_image "$TOOLS_IMG" "$KDIR/docker/tools.Dockerfile"
 
 for name in "$@"; do
+  if [ "$name" = g2-wear ]; then
+    # g2-merged with kernel/patches/g2 applied. A hard-linked copy: only the files the patches
+    # touch get new contents (patch writes a new file and renames it), g2-merged stays pristine.
+    log "g2-wear: g2-merged with kernel/patches/g2"
+    in_tools "set -e
+      test -f /src/g2-merged/Makefile || { echo 'build g2-merged first' >&2; exit 1; }
+      rm -rf /src/g2-wear.tmp && cp -al /src/g2-merged /src/g2-wear.tmp
+      cd /src/g2-wear.tmp
+      for p in /repo/kernel/patches/g2/*.patch; do
+        echo \"  \$(basename \$p)\"; patch -p1 -s --no-backup-if-mismatch < \$p
+      done
+      grep -q '^.default n if SMP || CPU_32v7' /src/g2-merged/arch/arm/mm/Kconfig || { echo 'g2-merged was modified' >&2; exit 1; }
+      rm -rf /src/g2-wear && mv /src/g2-wear.tmp /src/g2-wear" \
+      || die "creating g2-wear failed"
+    continue
+  fi
   if [ "$name" = g2-merged ]; then
     log "g2-merged: g2 at $G2_BASE, then $G2_GPL_KERNEL over it"
     in_tools "set -e

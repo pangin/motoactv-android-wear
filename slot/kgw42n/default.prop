@@ -1,0 +1,8 @@
+#
+# motoactv-android-wear, KGW42N in the recovery slot: development settings
+#
+ro.secure=0
+ro.debuggable=1
+ro.adb.secure=0
+ro.allow.mock.location=0
+persist.sys.usb.config=adb

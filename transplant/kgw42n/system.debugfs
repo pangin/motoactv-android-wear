@@ -1,0 +1,29 @@
+# KGW42N system image, rung 1 step 1b: the donor userspace without graphics.
+# debugfs commands, applied by scripts/transplant.sh to a copy of the donor system image.
+# Paths are relative to /system. Lines starting with # are comments.
+
+# GPU: the PowerVR 1.12 libraries need a kernel driver this watch does not run yet (it has 1.6).
+# SurfaceFlinger then has to use the software renderer and the framebuffer gralloc
+# (gralloc.default). Android 4.4's EGL loader skips libGLES_android.so by name unless it believes
+# it runs in the emulator ("couldn't find an OpenGL ES implementation", seen on the watch), so the
+# software renderer is offered a second time under a name the loader accepts.
+rm /lib/egl/libEGL_POWERVR_SGX530_125.so
+rm /lib/egl/libGLESv1_CM_POWERVR_SGX530_125.so
+rm /lib/egl/libGLESv2_POWERVR_SGX530_125.so
+rm /lib/hw/gralloc.omap3.so
+copy /lib/egl/libGLES_android.so /lib/egl/libGLES_soft.so
+
+# The hardware composer only reads vsync from a sysfs file the 2.6.32 display driver lacks.
+rm /lib/hw/hwcomposer.minnow.so
+
+# Moto 360 hardware this watch does not have: sensor hub, DSP audio, LEDs, power hints.
+# audio.primary.default and power.default take over; there is no lights module at all.
+rm /lib/hw/sensors.minnow.so
+rm /lib/hw/audio.primary.minnow.so
+rm /lib/hw/lights.minnow.so
+rm /lib/hw/power.minnow.so
+
+# These address the donor's partitions by number. On this watch the same numbers are other
+# partitions, so they must not exist, even though no init script here starts them.
+rm /bin/setup_fs
+rm /bin/mbm_spy

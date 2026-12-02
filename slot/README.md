@@ -9,6 +9,8 @@ themselves are built from your own backup and are not stored in the repository.
 |---|---|---|
 | [`cwm-adb/`](cwm-adb/) | The ClockworkMod recovery found on rooted MOTOACTVs, made reachable over adb | works |
 | [`probe/`](probe/) | A test bench for kernels: the stock boot ramdisk with a minimal `init.rc` | works with ClockworkMod's kernel and with a kernel built here |
+| [`kgw42n/`](kgw42n/) | Rung 1: the KGW42N ramdisk adapted to this watch, system image from the media partition | starts the 4.4W userspace; see [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md) |
+| [`slotguard/`](slotguard/) | A 6 kB static program for images in the slot: adb on USB, then home to the stock firmware after a timeout | used by `kgw42n`; its restart brought a 4.4W system home on the watch |
 
 ## cwm-adb: a recovery you can talk to
 

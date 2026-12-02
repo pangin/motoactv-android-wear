@@ -1,0 +1,188 @@
+/*
+ * slotguard - keeps an image in the recovery slot of a MOTOACTV reachable and makes it go home.
+ * Part of motoactv-android-wear. GPL-2.0.
+ *
+ *   slotguard <seconds> [-n]
+ *
+ * 1. During the first 30 seconds, every 3 seconds, it selects the USB gadget mode the stock
+ *    firmware uses for adb by writing "eth_adb" to /dev/usb_device_mode. The driver ignores a mode
+ *    that is already active. The node is opened without O_CREAT, so a plain file is never created
+ *    in its place when the device is not there yet.
+ * 2. When <seconds> have passed, unless /tmp/stay exists, it flushes the file systems and restarts
+ *    the watch with a plain restart, which brings it back to the stock firmware.
+ *
+ * -n is a dry run for trying the binary on the stock firmware: no USB write, no restart.
+ *
+ * Why a binary and not a shell script: an image in the slot must find its way back even when the
+ * system partition did not mount, and the ramdisk has no shell of its own. So: no C library,
+ * ARM EABI system calls only, a few kilobytes. Messages go to the kernel log (dmesg).
+ */
+
+#define SYS_exit        1
+#define SYS_write       4
+#define SYS_open        5
+#define SYS_close       6
+#define SYS_access     33
+#define SYS_sync       36
+#define SYS_reboot     88
+#define SYS_nanosleep 162
+
+#define O_WRONLY 1
+#define F_OK     0
+
+#define LINUX_REBOOT_MAGIC1      0xfee1dead
+#define LINUX_REBOOT_MAGIC2      672274793
+#define LINUX_REBOOT_CMD_RESTART 0x01234567
+
+#define USB_PHASE   30     /* seconds during which the USB mode is (re)selected */
+#define USB_EVERY    3
+
+static long sc(long n, long a, long b, long c, long d)
+{
+    register long r0 __asm__("r0") = a;
+    register long r1 __asm__("r1") = b;
+    register long r2 __asm__("r2") = c;
+    register long r3 __asm__("r3") = d;
+    register long r7 __asm__("r7") = n;
+    __asm__ __volatile__("svc #0"
+                         : "+r"(r0)
+                         : "r"(r1), "r"(r2), "r"(r3), "r"(r7)
+                         : "memory");
+    return r0;
+}
+
+static long len(const char *s)
+{
+    long n = 0;
+    while (s[n])
+        n++;
+    return n;
+}
+
+/* One line to the kernel log, or to stderr when /dev/kmsg cannot be opened.
+ * Numbers are printed by subtracting powers of ten: the Cortex-A8 has no divide instruction and
+ * there is no library here to provide one. */
+static void say(const char *what, long number)
+{
+    static const long powers[] = { 100000, 10000, 1000, 100, 10, 1 };
+    char line[96];
+    const char *prefix = "<6>slotguard: ";
+    long n = 0, i;
+
+    for (i = 0; prefix[i] && n < 60; i++)
+        line[n++] = prefix[i];
+    for (i = 0; what[i] && n < 80; i++)
+        line[n++] = what[i];
+    if (number >= 0 && number < 1000000) {
+        int started = 0;
+        line[n++] = ' ';
+        for (i = 0; i < 6; i++) {
+            char digit = '0';
+            while (number >= powers[i]) {
+                number -= powers[i];
+                digit++;
+            }
+            if (digit != '0' || started || i == 5) {
+                line[n++] = digit;
+                started = 1;
+            }
+        }
+    }
+    line[n++] = '\n';
+
+    {
+        long fd = sc(SYS_open, (long)"/dev/kmsg", O_WRONLY, 0, 0);
+        if (fd >= 0) {
+            sc(SYS_write, fd, (long)line, n, 0);
+            sc(SYS_close, fd, 0, 0, 0);
+        } else {
+            sc(SYS_write, 2, (long)line + 3, n - 3, 0);   /* without the "<6>" level */
+        }
+    }
+}
+
+static void nap(long seconds)
+{
+    long ts[2];
+    ts[0] = seconds;
+    ts[1] = 0;
+    sc(SYS_nanosleep, (long)ts, 0, 0, 0);
+}
+
+static void select_usb_mode(void)
+{
+    long fd = sc(SYS_open, (long)"/dev/usb_device_mode", O_WRONLY, 0, 0);
+    if (fd >= 0) {
+        sc(SYS_write, fd, (long)"eth_adb", 7, 0);
+        sc(SYS_close, fd, 0, 0, 0);
+    }
+}
+
+static long parse_seconds(const char *s)
+{
+    long v = 0;
+    if (!s || !*s)
+        return -1;
+    for (; *s; s++) {
+        if (*s < '0' || *s > '9' || v > 100000)
+            return -1;
+        v = v * 10 + (*s - '0');
+    }
+    return v;
+}
+
+static void quit(long status)
+{
+    sc(SYS_exit, status, 0, 0, 0);
+    for (;;)
+        ;
+}
+
+void slotguard_main(long *sp)
+{
+    long argc = sp[0];
+    char **argv = (char **)(sp + 1);
+    long total = argc > 1 ? parse_seconds(argv[1]) : -1;
+    int dry = argc > 2 && argv[2][0] == '-' && argv[2][1] == 'n' && argv[2][2] == 0;
+    long t = 0;
+
+    if (total < 0) {
+        say("usage: slotguard <seconds> [-n]", -1);
+        quit(2);
+    }
+    say(dry ? "dry run, would restart after seconds:" : "restart after seconds:", total);
+
+    while (t < total) {
+        if (t < USB_PHASE && !dry)
+            select_usb_mode();
+        if (t >= USB_PHASE && sc(SYS_access, (long)"/tmp/stay", F_OK, 0, 0) == 0) {
+            say("/tmp/stay found, staying", -1);
+            quit(0);
+        }
+        nap(t < USB_PHASE ? USB_EVERY : 1);
+        t += t < USB_PHASE ? USB_EVERY : 1;
+    }
+
+    if (sc(SYS_access, (long)"/tmp/stay", F_OK, 0, 0) == 0) {
+        say("/tmp/stay found, staying", -1);
+        quit(0);
+    }
+    if (dry) {
+        say("dry run: would restart now", -1);
+        quit(0);
+    }
+    say("restarting into the stock firmware", -1);
+    sc(SYS_sync, 0, 0, 0, 0);
+    nap(1);
+    sc(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_RESTART, 0);
+    say("restart failed", -1);
+    quit(1);
+}
+
+/* The kernel starts us with sp pointing at argc, argv[], NULL, envp[]. */
+void __attribute__((naked)) _start(void)
+{
+    __asm__ __volatile__("mov r0, sp\n\t"
+                         "bl slotguard_main\n\t"
+                         "b .\n");
+}

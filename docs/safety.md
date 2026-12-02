@@ -35,7 +35,7 @@ found on the unit.
 | p14 `cdrom` | PC software image, 144 MiB | not used |
 | p15 `misc` | bootloader control block | only to clear a recovery request |
 | p16 `cid` | per-unit data | never |
-| p17 `kpanic` | kernel panic log | not used |
+| p17 `kpanic` | kernel panic log | not written by us; the kernel writes it on a panic, ours as Motorola's |
 | p18 `system` | stock Android 2.3.4 | leave as it is |
 | p19 `cache`, p20 `preinstall`, p21 `userdata` | stock firmware data | left to the stock firmware |
 | p22 `emstorage` | media, FAT32, 6.7 GiB on an 8 GB unit | **image files for the port live here** |
@@ -84,6 +84,10 @@ watch switched off. Nothing in this project may put that at risk.
 | USB with the `cwm-adb` image in the slot | `adb` root shell after 32 s; `adb reboot` returns to the stock firmware in 51 s |
 | Writing the slot from the stock firmware | `dd` as root, read back identical; the write does not disturb the running system |
 | Charging while the slot runs | not managed (battery status `Unknown`) |
+| A kernel panic in the slot | the kernel saves its console to `kpanic` and restarts after 1 s (`CONFIG_PANIC_TIMEOUT=1`); the bootloader then starts the stock firmware (`boot_mode=kpanic`), which copies the log to `/data/dontpanic/` |
+| An Android 4.4 `init` in the slot | reboots into recovery, that is into the slot again, when a `critical` service keeps crashing: images built here must not mark any service `critical` |
+| A reset in the slot that skips the reboot notifiers | may start the slot again: the recovery request (a bit in the power management chip) stays set. Images that may crash should run with `actv_clear_fota` (kernel patch 0002, not yet verified on the watch) |
+| `slotguard` | restarted a 4.4W system in the slot into the stock firmware after its timeout (measured) |
 | Recovery request block in `misc` | empty (`0xFF`) in normal operation |
 | Reading a partition through `adb pull /dev/block/…` | works as root, 2.5 to 4.5 MB/s |
 

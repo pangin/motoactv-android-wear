@@ -1,0 +1,57 @@
+From: motoactv-android-wear
+Subject: [PATCH] cpcap: optionally clear the recovery request at boot
+
+The MOTOACTV bootloader starts the recovery partition while CPCAP_BIT_FOTA_MODE is set in
+VAL1. "reboot recovery" sets it in cpcap_reboot(), and every other reboot through the reboot
+notifiers clears it. A reset that bypasses the notifiers (watchdog, emergency restart) leaves it
+set, so the bootloader starts the recovery partition again.
+
+Images of motoactv-android-wear run from the recovery partition. If one of them resets that
+way, the watch would keep restarting it, possibly in a loop that never reaches the stock
+firmware, which is the only thing that charges the battery.
+
+With "actv_clear_fota" on the kernel command line the bit is cleared once the CPCAP is up,
+with the same register write cpcap_reboot() uses. Without the option nothing changes.
+
+--- a/drivers/mfd/cpcap-core.c
++++ b/drivers/mfd/cpcap-core.c
+@@ -37,6 +37,25 @@
+ static int ioctl(struct inode *inode,
+ 		 struct file *file, unsigned int cmd, unsigned long arg);
+ static int __devinit cpcap_probe(struct spi_device *spi);
++
++/*
++ * actv_clear_fota (motoactv-android-wear): clear the recovery request at boot.
++ *
++ * The bootloader starts the recovery partition for as long as CPCAP_BIT_FOTA_MODE is set in
++ * VAL1, and only cpcap_reboot() clears it, on a reboot that goes through the reboot notifiers.
++ * A kernel started from the recovery partition and then reset any other way (watchdog,
++ * emergency restart) would therefore be started again, possibly in a loop that never reaches
++ * the stock firmware and never charges. With this option the bit is cleared once the CPCAP is
++ * up, exactly as cpcap_reboot() clears it, so that any such reset lands in the stock firmware.
++ * "reboot recovery" still sets the bit again.
++ */
++static int actv_clear_fota;
++static int __init actv_clear_fota_setup(char *str)
++{
++	actv_clear_fota = 1;
++	return 1;
++}
++__setup("actv_clear_fota", actv_clear_fota_setup);
+ static int __devexit cpcap_remove(struct spi_device *spi);
+ 
+ const static struct file_operations cpcap_fops = {
+@@ -437,6 +456,13 @@
+ 
+ 	register_reboot_notifier(&cpcap_reboot_notifier);
+ 
++	if (actv_clear_fota) {
++		retval = cpcap_regacc_write(cpcap, CPCAP_REG_VAL1, 0,
++					    CPCAP_BIT_FOTA_MODE);
++		dev_info(&(spi->dev), "recovery request cleared at boot: %s\n",
++			 retval ? "failed" : "ok");
++	}
++
+ 	return 0;
+ 
+ free_cpcap_irq:

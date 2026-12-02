@@ -3,7 +3,8 @@
 #
 #   kernel/kbuild.sh --variant <variant> [tree]
 #       the normal way: MOTOACTV kernel, mapphone_defconfig plus kernel/configs/<variant>.fragment
-#       ("stock" = no fragment). Tree defaults to g2-merged. Output: /out/<variant>
+#       ("stock" = no fragment). Tree: g2-merged for stock, g2-wear (patched) for the others.
+#       Output: /out/<variant>
 #   kernel/kbuild.sh <tree> <build name> <make arguments ...>
 #       plain make, for anything else: kernel/kbuild.sh g2-merged scratch menuconfig
 #   kernel/kbuild.sh --sh <tree> <build name> '<shell command>'
@@ -24,7 +25,9 @@ ensure_image "$KBUILD_IMG" "$KDIR/docker/kbuild.Dockerfile"
 case "$1" in
   -h|--help) usage ;;
   --variant)
-    variant="${2:?variant name}"; tree="${3:-g2-merged}"
+    # stock is Motorola's tree as released; every other variant builds from the patched g2-wear.
+    variant="${2:?variant name}"; tree="${3:-}"
+    [ -n "$tree" ] || { if [ "$variant" = stock ]; then tree=g2-merged; else tree=g2-wear; fi; }
     in_kbuild "bash /repo/kernel/in-container/build.sh /src/$tree /out/$variant $variant"
     ;;
   --sh)

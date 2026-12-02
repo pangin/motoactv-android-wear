@@ -1,0 +1,27 @@
+# MOTOACTV board file for the KGW42N image in the recovery slot (rung 1, step 1b).
+# Read by the donor's init as /init.${ro.hardware}.rc; the kernel command line sets
+# androidboot.hardware=mapphone_umts.
+#
+# The donor system image is a file on the media partition (p22, FAT32), mounted read-only through
+# a loop device. /data and /cache are in RAM. Nothing on flash is written.
+
+on init
+    mkdir /mnt/media 0700 root root
+    mkdir /tmp 0755 root root
+
+on fs
+    # 1777: the donor is a user build, its adbd runs as shell and must be able to create /tmp/stay
+    mount tmpfs tmpfs /tmp mode=1777
+    mount vfat /dev/block/mmcblk1p22 /mnt/media ro
+    mount ext4 loop@/mnt/media/actv-wear/KGW42N/system.img /system ro
+    mount tmpfs tmpfs /data mode=0771,uid=1000,gid=1000
+    mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001
+
+on boot
+    start adbd
+
+# USB mode for adb, and the way home: restart into the stock firmware after 7 minutes unless
+# /tmp/stay exists (see slot/slotguard). Independent of /system.
+service slotguard /sbin/slotguard 420
+    class core
+    oneshot

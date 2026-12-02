@@ -29,7 +29,7 @@ SIZE="$(wc -c < "$IMG" | tr -d ' ')"
 
 need_device
 need_root
-[ "$(ash getprop ro.hardware)" = "mapphone_umts" ] || die "run this from the stock firmware"
+need_stock
 BAT="$(battery_pct)"
 [ -n "$BAT" ] && [ "$BAT" -ge "$MIN_BATTERY" ] || die "battery is at ${BAT:-?} %, below $MIN_BATTERY %"
 

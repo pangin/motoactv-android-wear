@@ -17,7 +17,13 @@ JOBS="$(nproc)"
 "${CROSS_COMPILE}gcc" --version | head -1
 test -f "$SRC/Makefile" -a -f "$SRC/scripts/Makefile.lib" \
   || { echo "$SRC is missing or incomplete (run kernel/fetch-sources.sh)" >&2; exit 1; }
+# An output directory belongs to one source tree: start over when the tree changes.
+if [ -f "$OUT/.actv-src" ] && [ "$(cat "$OUT/.actv-src")" != "$SRC" ]; then
+  echo "output was built from $(cat "$OUT/.actv-src"), now $SRC: starting over"
+  rm -rf "$OUT"
+fi
 mkdir -p "$OUT"
+echo "$SRC" > "$OUT/.actv-src"
 
 make -C "$SRC" O="$OUT" mapphone_defconfig >/dev/null
 

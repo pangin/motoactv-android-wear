@@ -36,6 +36,8 @@ ash() { adb_ shell "$@" </dev/null | tr -d '\r'; }
 
 # Refuse to run against anything that is not a MOTOACTV.
 # With several devices attached, set ANDROID_SERIAL first.
+#   G2/mapphone_umts       the stock firmware (2.3.4 and its rooted derivatives)
+#   minnow/mapphone_umts   this port: a Moto 360 userspace, on a MOTOACTV kernel and board file
 need_device() {
   command -v adb >/dev/null 2>&1 || die "adb not found in PATH"
   [ "$(adb_ get-state 2>/dev/null | tr -d '\r')" = "device" ] \
@@ -44,11 +46,15 @@ need_device() {
   dev="$(ash getprop ro.product.device)"
   hw="$(ash getprop ro.hardware)"
   case "$dev/$hw" in
-    G2/mapphone_umts) ;;                       # stock 2.3.4 and its derivatives
-    motoactv/*|G2/*) ;;                        # this port, once it boots
+    G2/mapphone_umts|minnow/mapphone_umts) ;;
     *) die "attached device is '$dev' (ro.hardware=$hw), not a MOTOACTV" ;;
   esac
 }
+
+# The stock firmware, as opposed to an image running from the recovery slot. ro.hardware does not
+# tell them apart (images built here set it to the same value); the product name does.
+is_stock() { [ "$(ash getprop ro.product.device)" = G2 ]; }
+need_stock() { is_stock || die "run this from the stock firmware (ro.product.device is not G2)"; }
 
 need_root() {
   ash id | grep -q 'uid=0' || die "adb shell is not root on this firmware"

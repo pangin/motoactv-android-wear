@@ -15,6 +15,14 @@ CONFIG_FUSE_FS=y
 CONFIG_IKCONFIG=y
 CONFIG_IKCONFIG_PROC=y
 
+# With user_debug=31 on the command line, a user process killed by a fault or an undefined
+# instruction is reported in the kernel log with its registers. Needed to debug a userspace
+# that dies before it can log anything.
+CONFIG_DEBUG_USER=y
+
+# Built from the g2-wear tree (kernel/patches/g2), which also turns on the CP15 thread register
+# (HAS_TLS_REG). That one has no prompt and cannot be set here.
+
 # Keep the release string of the kernel on the watch (2.6.32.9-g14d91d3). The stock firmware's
 # loadable modules (the Wi-Fi driver among them) only load into a kernel whose release string
 # matches theirs. Our builds are told apart by the builder name and date in /proc/version.

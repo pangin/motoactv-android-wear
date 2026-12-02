@@ -1,0 +1,28 @@
+From: motoactv-android-wear
+Subject: [PATCH] ARM: use the CP15 thread register again
+
+Motorola's mapphone kernels change the default of HAS_TLS_REG from "y" to "n" for ARMv7, so
+the CP15 thread ID register (TPIDRURO) is never loaded. Android 2.3 does not care: its C
+library gets the thread pointer through the kuser helper at 0xffff0fe0, which then reads the
+word at 0xffff0ff0.
+
+The C library of Android 4.x reads TPIDRURO directly. With the register left unset, every
+process faults in C library start-up. On the MOTOACTV the Android 4.4W init died 1 ms after
+the kernel started it ("Kernel panic - not syncing: Attempted to kill init!").
+
+Restore the upstream default. Nothing else is needed: Motorola's set_tls (traps.c) and
+__switch_to (entry-armv.S) already keep both the register and the word at 0xffff0ff0
+up to date, and with HAS_TLS_REG the kuser helper reads the register. Both kinds of
+user space keep getting the right value.
+
+--- a/arch/arm/mm/Kconfig
++++ b/arch/arm/mm/Kconfig
+@@ -722,7 +722,7 @@
+ config HAS_TLS_REG
+ 	bool
+ 	depends on !TLS_REG_EMUL
+-	default n if SMP || CPU_32v7
++	default y if SMP || CPU_32v7
+ 	help
+ 	  This selects support for the CP15 thread register.
+ 	  It is defined to be available on some ARMv6 processors (including

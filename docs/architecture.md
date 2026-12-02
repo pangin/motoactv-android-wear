@@ -39,7 +39,9 @@ ClockworkMod image that was already in the slot (2026-12-03, bootloader MBM 03.1
 | Does the bootloader boot an unsigned image from the slot? | Yes. `adb reboot recovery` from the stock firmware brought up ClockworkMod. |
 | Does the request stick? | Not after a clean reboot: "reboot system now" in ClockworkMod landed in the stock firmware, with `androidboot.mode=reboot`. |
 | Is `misc` involved? | No. It was all `0xFF` before and after; the request travels some other way (a PMIC register is the suspect). |
-| What if the kernel in the slot hangs or panics instead of rebooting cleanly? | **Not measured.** If the request survives that, the watch would return to the slot on every start. |
+| Where is the request kept? | In the power management chip: `CPCAP_BIT_FOTA_MODE` in register VAL1. `reboot recovery` sets it; every reboot through the kernel's reboot notifiers clears it (`drivers/mfd/cpcap-core.c`). |
+| What if the kernel in the slot panics? | Measured: the bootloader starts the stock firmware (`boot_mode=kpanic`), which copies the panic log to `/data/dontpanic/`. |
+| What if it is reset without a clean reboot? | Seen once: a software reset of a 4.4W system in the slot came back to the slot. A reset that skips the reboot notifiers leaves the request set. Countermeasure: `actv_clear_fota` (kernel patch 0002) clears it at boot; its test is written but not run. |
 | Which key combinations override the request? | Not measured. |
 | Does `fastboot boot` (boot from RAM, nothing written) work? | Not measured. |
 | How large an image does the bootloader load from the slot? | Not measured. The author of the ClockworkMod port reported that images above about 3.66 MB do not boot; the working image is 3,596,288 B. Until measured, that is the budget for kernel plus ramdisk. |

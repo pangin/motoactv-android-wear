@@ -1,0 +1,24 @@
+# Transplant recipes
+
+One directory per donor build. A recipe turns a copy of the donor's system image into one that
+runs on the MOTOACTV, and records every change as a line someone can read and question.
+
+```
+scripts/fetch-donor.sh KGW42N                                   # download, check the MD5
+scripts/unpack-donor.py <factory zip> <dir>                     # boot.img, recovery.img, system.img
+scripts/transplant.sh <dir>/system.img transplant/kgw42n/system.debugfs <output>
+scripts/stage-system.sh <output> KGW42N                         # onto the media partition of the watch
+```
+
+Recipes are `debugfs` command files, applied by `scripts/transplant.sh` in the tools container to
+a copy of the donor image. The donor image itself is never modified. After applying a recipe the
+script checks that every removed path is gone and that `e2fsck` finds the file system clean.
+
+Besides debugfs's own commands a recipe may say `copy <path> <new path>` to duplicate a file
+inside the image. Adding files from outside (hardware modules for this watch, configuration)
+will use `write` lines with files built or written in this repository; files that belong to
+Motorola or Google are never stored here.
+
+| Recipe | For | Changes |
+|---|---|---|
+| [`kgw42n/system.debugfs`](kgw42n/system.debugfs) | rung 1, step 1b: donor userspace without graphics | 11 files removed: PowerVR 1.12 libraries, the Moto 360 hardware composer and hardware modules, two programs that address the donor's partitions by number. The software renderer copied to `libGLES_soft.so`, a name Android 4.4's EGL loader accepts |

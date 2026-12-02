@@ -6,7 +6,7 @@
   bootimg.py cat    <image> <path>          print one ramdisk file
   bootimg.py unpack <image> <directory>     write kernel, ramdisk.cpio.gz and header.json
   bootimg.py pack   <directory> <image>     build an image from kernel, ramdisk.cpio.gz and header.json
-  bootimg.py edit   <image> <new image> [--kernel FILE] [--ramdisk-from IMAGE]
+  bootimg.py edit   <image> <new image> [--kernel FILE] [--ramdisk-from IMAGE] [--cmdline-append TEXT]
                                         [--put PATH=FILE] [--mode PATH=OCTAL] [--rm PATH]
                                             copy an image (header and command line included),
                                             replacing the kernel, the ramdisk, and/or files
@@ -274,7 +274,13 @@ def cmd_edit(args):
         ramdisk = gzip.compress(cpio_build(entries, trailer), compresslevel=9, mtime=0)
     else:
         ramdisk = ramdisk_source["ramdisk"]            # untouched: keep the original bytes
-    image = build_image(img["header"], kernel, ramdisk, img["second"])
+    header = dict(img["header"])
+    if args.cmdline_append:
+        header["cmdline"] = (header["cmdline"] + " " + args.cmdline_append).strip()
+        if len(header["cmdline"]) > 511:
+            sys.exit("kernel command line longer than 511 characters")
+        print("cmdline  + %s" % args.cmdline_append)
+    image = build_image(header, kernel, ramdisk, img["second"])
     write_image(args.new_image, image, args.limit)
     print("%s: %d bytes (kernel %d, ramdisk %d -> %d), limit %d"
           % (args.new_image, len(image), len(kernel), len(img["ramdisk"]), len(ramdisk), args.limit))
@@ -303,6 +309,7 @@ def main():
     p.add_argument("new_image")
     p.add_argument("--kernel", metavar="FILE", help="replace the kernel with this zImage")
     p.add_argument("--ramdisk-from", metavar="IMAGE", help="start from the ramdisk of this boot image")
+    p.add_argument("--cmdline-append", metavar="TEXT", help="append to the kernel command line in the header")
     p.add_argument("--put", action="append", metavar="PATH=FILE", help="add or replace a ramdisk file")
     p.add_argument("--mode", action="append", metavar="PATH=OCTAL", help="set the permission bits of a ramdisk file")
     p.add_argument("--rm", action="append", metavar="PATH", help="remove a ramdisk file")
