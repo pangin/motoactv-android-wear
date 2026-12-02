@@ -1,0 +1,45 @@
+# Nothing proprietary and nothing device-specific belongs in this repository.
+#
+# The scripts keep firmware, device dumps, source trees and build output in $ACTV_PRIVATE,
+# which is outside the repository by default. The patterns below are a second line of defence.
+
+# Private working areas, in case someone points ACTV_PRIVATE inside the repository
+/actv-private/
+/private/
+dumps/
+donors/
+probes/
+work/
+out/
+
+# Device dumps: serial number, MAC addresses, calibration data of one watch
+*-head.bin
+gap-*.bin
+mmcblk*.img
+p[0-9].img
+p[0-9][0-9].img
+
+# Firmware and vendor binaries
+*.img
+*.zip
+*.sbf
+*.tgz
+*.tar.gz
+*.tar.xz
+*.so
+*.ko
+*.apk
+*.jar
+*.odex
+*.oat
+*.dat
+*.bts
+*.sqsh
+*_sparsechunk*
+
+# Build products and editor noise
+*.o
+*.pyc
+__pycache__/
+.DS_Store
+Thumbs.db

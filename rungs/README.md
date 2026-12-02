@@ -1,0 +1,16 @@
+# Rungs
+
+One file per rung. Each one records the plan, what was measured, what was tried and how it ended,
+in the order it happened. The rungs and their gates are defined in [`../docs/ladder.md`](../docs/ladder.md).
+
+| Rung | Build | Log | State |
+|---|---|---|---|
+| 0 | stock 2.3.4 | [`00-baseline.md`](00-baseline.md) | in progress |
+| 1 | `KGW42N` (4.4W.1) | [`01-kgw42n.md`](01-kgw42n.md) | planned |
+| 2 | `KGW42R` (4.4W.1) | | |
+| 3 | `KNX01S` (4.4W.2) | | |
+| 4 | `LWX48T` (5.0.1) | | |
+| 5 | `LWX49L` (5.0.2) | | |
+| 6 | `LDZ22O` (5.1.1) | | |
+| 7 | `LCA44B` (5.1.1) | | |
+| 8 | `MEC23I` (6.0.1) | | |

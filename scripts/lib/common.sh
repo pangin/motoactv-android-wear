@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Shared helpers for the scripts in this repository.
+#   . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+#
+# Works from Linux, macOS and Git Bash on Windows.
+
+set -o pipefail
+
+ACTV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+# Private working area: device dumps, donor firmware, unpacked images, build output.
+# It lives OUTSIDE the repository by default, so nothing in it can be committed by accident.
+# Device dumps contain the serial number, MAC addresses and calibration data of one specific watch.
+ACTV_PRIVATE="${ACTV_PRIVATE:-$ACTV_ROOT/../actv-private}"
+
+log()  { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
+ok()   { printf '\033[1;32m[ok]\033[0m %s\n' "$*" >&2; }
+warn() { printf '\033[1;33m[!!]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[xx]\033[0m %s\n' "$*" >&2; exit 1; }
+
+# Git Bash rewrites arguments that look like POSIX paths (/dev/block/x becomes C:/Program Files/Git/dev/block/x).
+# adb and docker are native programs, so that rewriting is switched off for them
+# and host paths are converted explicitly with hostpath.
+hostpath() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+adb_()    { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' adb "$@"; }
+docker_() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' docker "$@"; }
+
+# Run a command on the watch. Gingerbread adbd always allocates a pty, so strip the carriage returns.
+# It also never reports the exit status of the command: callers have to judge by the output.
+# stdin is closed on purpose: inside a `while read` loop adb would otherwise swallow the loop's input.
+ash() { adb_ shell "$@" </dev/null | tr -d '\r'; }
+
+# Refuse to run against anything that is not a MOTOACTV.
+# With several devices attached, set ANDROID_SERIAL first.
+need_device() {
+  command -v adb >/dev/null 2>&1 || die "adb not found in PATH"
+  [ "$(adb_ get-state 2>/dev/null | tr -d '\r')" = "device" ] \
+    || die "no device in adb 'device' state (several attached? set ANDROID_SERIAL)"
+  local dev hw
+  dev="$(ash getprop ro.product.device)"
+  hw="$(ash getprop ro.hardware)"
+  case "$dev/$hw" in
+    G2/mapphone_umts) ;;                       # stock 2.3.4 and its derivatives
+    motoactv/*|G2/*) ;;                        # this port, once it boots
+    *) die "attached device is '$dev' (ro.hardware=$hw), not a MOTOACTV" ;;
+  esac
+}
+
+need_root() {
+  ash id | grep -q 'uid=0' || die "adb shell is not root on this firmware"
+}
+
+battery_pct() { ash 'cat /sys/class/power_supply/battery/capacity' | tr -cd '0-9'; }
+
+md5_of() {
+  if command -v md5sum >/dev/null 2>&1; then md5sum "$1" | cut -d' ' -f1; else md5 -q "$1"; fi
+}
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}

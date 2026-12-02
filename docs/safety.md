@@ -1,0 +1,84 @@
+# Safety rules
+
+The MOTOACTV has no factory image. Motorola only ever published delta updates for it, and no
+flashing tool can rebuild a watch from nothing. Two things make a mistake final:
+
+- the first eleven partitions and `cid` hold the boot chain and data unique to each watch;
+- the battery is 230 mAh and only the stock firmware is known to charge it. A watch that cannot
+  boot far enough to charge runs flat, and the bootloader refuses to flash on a low battery.
+
+Each rule below says where it comes from: **measured** on the unit this project uses, or
+**reported** by the MOTOACTV community in 2012 and not yet re-checked here.
+
+## Before anything else
+
+1. Run `scripts/backup-partitions.sh`. It reads every partition except the media partition,
+   hashes each one three times, and writes nothing to flash. Copy the result to offline storage.
+2. The backup contains the serial number, the Bluetooth and Wi-Fi addresses and calibration data
+   of that one watch. It never goes into a repository or onto a cloud drive.
+
+## What may be written
+
+Partition numbers are those of the stock kernel (`/dev/block/mmcblk1pN`); sizes are measured on an
+8 GB unit. The names of `pds` and of p12 to p22 are the ones the bootloader passes to the kernel;
+the names of p1 to p11 are taken from the command line stored in the ClockworkMod recovery image
+found on the unit.
+
+| Partition | Role | Rule |
+|---|---|---|
+| p1 `mbmloader`, p2 `mbm`, p3 `mbmbackup` | bootloader chain | never |
+| p4 `ebr`, p5 `cdt.bin` | partition table and its source | never |
+| p6 `pds` | per-unit data: addresses, calibration | never; back up only |
+| p7 `lbl`, p8 `lbl_backup`, p9 `logo.bin`, p10 `devtree`, p11 `devtree_backup` | boot labels, logo, the bootloader's device tree | never |
+| p12 `boot` | stock kernel and ramdisk | leave as it is |
+| p13 `recovery` | 9 MiB | **the experiment slot** |
+| p14 `cdrom` | PC software image, 144 MiB | not used |
+| p15 `misc` | bootloader control block | only to clear a recovery request |
+| p16 `cid` | per-unit data | never |
+| p17 `kpanic` | kernel panic log | not used |
+| p18 `system` | stock Android 2.3.4 | leave as it is |
+| p19 `cache`, p20 `preinstall`, p21 `userdata` | stock firmware data | left to the stock firmware |
+| p22 `emstorage` | media, FAT32, 6.7 GiB on an 8 GB unit | **image files for the port live here** |
+
+`boot` and `system` stay untouched because together they are the way back: a normal power-on
+boots the stock firmware, and the stock firmware is what charges the battery, including with the
+watch switched off. Nothing in this project may put that at risk.
+
+## Commands that are never used
+
+| Command | Why |
+|---|---|
+| `adb reboot bootloader`, `fastboot reboot-bootloader` | sets a sticky flag: the watch then enters fastboot on every boot (reported) |
+| `fastboot erase <anything>`, `fastboot -w` | at least one watch was bricked by `erase boot` (reported) |
+| `fastboot flash` of p1 to p11 or `cid` | see the table above |
+| anything that formats, in a recovery menu | it is not known which partitions a factory reset touches |
+
+## Battery
+
+- Flash only at 60 % or more; 100 % is the habit here. Below that the bootloader shows
+  `Battery Low / Cannot Program` (reported).
+- A kernel that does not boot does not charge. Experimental boots are kept short, and the watch
+  goes back to the stock firmware to charge between sessions.
+- Stop if the back or the screen lifts, if the watch gets hot while charging, or if the charge
+  level jumps. The cell is more than a decade old.
+
+## Keys
+
+| Action | Keys | Source |
+|---|---|---|
+| Hard power-off | START + POWER, about 7 s | reported |
+| Fastboot | watch off and unplugged, VOLUME DOWN + POWER about 7 s, then plug in | reported, for firmware 1.7.0 and later |
+| Leave a fastboot loop | `fastboot oem fb_mode_clear`, or VOLUME UP + VOLUME DOWN + START + POWER | reported |
+
+## Measured on this unit
+
+| Item | Value |
+|---|---|
+| Bootloader | MBM `03.14`, loader `03.12` |
+| Signature check on `boot` | none: it holds a repacked, unsigned image (ClearDroid) and boots |
+| `recovery` | holds ClockworkMod recovery, not the stock one; booting it has not been tested here yet |
+| Recovery request block in `misc` | empty (`0xFF`) in normal operation |
+| Reading a partition through `adb pull /dev/block/…` | works as root, 2.5 to 4.5 MB/s |
+
+Open questions that decide how the experiment slot is used are listed in
+[`architecture.md`](architecture.md).

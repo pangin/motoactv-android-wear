@@ -1,0 +1,20 @@
+# Donor images: Moto 360 1st gen (minnow, product "metallica").
+# kind: factory = fastboot image set, full = self-contained OTA, incr = OTA that patches the build named in "base".
+# item/path: archive.org item and the file inside it. Sizes and md5 are the ones the archive reports.
+# rung	build	release	kind	base	item	path	bytes	md5
+1	KGW42N	4.4W.1	factory	-	kitkat-wear-archive	ROMs/metallica-user-4.4W.1-KGW42N-release-keys_svc.xml.zip	110794679	a4e7eb5f339b776a1d9d0b9a51d9ecdc
+1	KKWT-49-120	4.4W (userdebug, test-keys)	factory	-	kitkat-wear-archive	ROMs/rework-metallica-userdebug-KKWT-CWMDSSSSF-31F-49-120-test-keys_SVC.xml.zip	115004122	07223065acf2a894990e665e159f7387
+1	KKWT-47-114	4.4W (userdebug, test-keys)	factory	-	kitkat-wear-archive	ROMs/rework-metallica-userdebug-KKWT-CWMDFSSF-31F-47-114-test-keys.xml.zip	116527042	31db9398dce07d0cb80d2b5119bf5748
+2	KGW42R	4.4W.1	factory	-	kitkat-wear-archive	ROMs/metallica-user-4.4W.1-KGW42R-release-keys.xml.zip	109415193	54a60462ab259c4b558e80a51ae82bd7
+2	KGW42R	4.4W.1	incr	KGW42N	kitkat-wear-archive	OTAs/9f2b87f2823bccb7e929352acc45f0b5fcf67bd1.signed-metallica-KGW42R-from-KGW42N.9f2b87f2.zip	4299213	be98a0e54b75c66e64b109685ed7ff6e
+3	KNX01S	4.4W.2	incr	KGW42R	kitkat-wear-archive	OTAs/4c92baa14055d3680810f8a30a10e71d0aa34a2b.signed-metallica-KNX01S-from-KGW42R.4c92baa1.zip	17269595	234649c78d5171bae997e91193e3bf92
+3	KNX01S	4.4W.2	incr	KGW42N	kitkat-wear-archive	OTAs/805b44ea505592a98573cf7a4aa9af24974b815d.signed-metallica-KNX01S-from-KGW42N.805b44ea.zip	17271384	907155f1f73e5a59db64e2f945a6b48d
+4	LWX48T	5.0.1	incr	KNX01S	lollipop-wear-archive	OTAs/KKWTandLollipop/27cf68843edd148704efc343491a164a62605d38.signed-metallica-LWX48T-from-KNX01S.27cf6884.zip	105637141	78007e0c490b981ad64586d2cfa12407
+4	LWX48P	5.0.1	incr	KNX01S	lollipop-wear-archive	OTAs/KKWTandLollipop/98cdf4ca90c4693edd379d67cdcf86e283058b81.signed-metallica-LWX48P-from-KNX01S.98cdf4ca.zip	105654022	2ebfc2f123f76091395b55bb60ae2de7
+5	LWX49L	5.0.2	factory	-	lollipop-wear-archive	ROMs/metallica-user-5.0.2-LWX49L-release-keys-minimal.xml.zip	136637130	a3c4b7848026bbf4cb5169e13990756d
+5	LWX49L	5.0.2	incr	LWX48T	lollipop-wear-archive	OTAs/Lollipop/4bdf5bb978715caea0b38a6d5f0e18ed89112335.signed-metallica-LWX49L-from-LWX48T.4bdf5bb9.zip	12473856	d4387fccfddc4a0aecfaf51f6c28a7d7
+6	LDZ22O	5.1.1	factory	-	lollipop-wear-archive	ROMs/metallica-user-5.1.1-LDZ22O-release-keys-minimal.xml.zip	146965890	6cc69244745b234bf804b052afb07ca3
+6	LDZ22O	5.1.1	incr	LWX49L	lollipop-wear-archive	OTAs/Lollipop/7dc4415e11d07ed092f3e1988fec892aaf5974fb.signed-metallica-LDZ22O-from-LWX49L.7dc4415e.zip	49334449	03e8d220f3168f83615b41847f4bbf4c
+7	LCA44B	5.1.1	full	-	lollipop-wear-archive	OTAs/Lollipop/5781439d7b4593772eeca3e32c168645bc229d37.signed-metallica-ota-2166028.zip	183316703	02266a710f47c9aeb538f34bfc8de270
+8	MEC23I	6.0.1	full	-	marshmallow-wear-archive	OTAs/Marshmallow/metallica-MEC23I-a0c731f0fe08ecca38f399a0cc14084dd678c28e.zip	247922106	31fad90e71c0d4318bebea9e28d3ed9a
+8	MEC23I	6.0.1	incr	LCA44B	marshmallow-wear-archive	OTAs/LollipopAndMarshmallow/754b635c7fae0c5017658cca94e47e24c7770162.signed-metallica-MEC23I-from-LCA44B.zip	249186667	ec996362a433a72e7ccfe9d24b09b927
