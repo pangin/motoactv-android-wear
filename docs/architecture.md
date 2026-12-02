@@ -31,20 +31,34 @@ target laid over the extents of the image file. That work is not needed to reach
 
 ## 2. Getting in and out (open)
 
-The stock firmware reboots into the recovery slot on `reboot recovery`. What is known, and what
-has to be measured on the watch before a kernel of our own goes into the slot:
+The stock firmware reboots into the recovery slot on `reboot recovery`. Measured with the
+ClockworkMod image that was already in the slot (2026-12-03, bootloader MBM 03.14):
 
-| Question | Why it matters |
+| Question | Answer so far |
 |---|---|
-| Is the "boot the recovery slot" request cleared by the bootloader, or does it stick until the booted system clears it? | A sticky request plus a kernel that crashes is a boot loop that never charges. |
-| Where is the request stored: in `misc`, in a PMIC register, or both? | Decides what our kernel and ramdisk must clear, and how. |
-| Which key combinations override it? | The escape route when the slot does not boot. |
-| Does `fastboot boot` (boot from RAM, nothing written) work on this bootloader? | Would make every kernel test free of any write. |
-| How large an image does the bootloader load from the slot? | Upper bound for kernel + ramdisk. |
+| Does the bootloader boot an unsigned image from the slot? | Yes. `adb reboot recovery` from the stock firmware brought up ClockworkMod. |
+| Does the request stick? | Not after a clean reboot: "reboot system now" in ClockworkMod landed in the stock firmware, with `androidboot.mode=reboot`. |
+| Is `misc` involved? | No. It was all `0xFF` before and after; the request travels some other way (a PMIC register is the suspect). |
+| What if the kernel in the slot hangs or panics instead of rebooting cleanly? | **Not measured.** If the request survives that, the watch would return to the slot on every start. |
+| Which key combinations override the request? | Not measured. |
+| Does `fastboot boot` (boot from RAM, nothing written) work? | Not measured. |
+| How large an image does the bootloader load from the slot? | Not measured. The author of the ClockworkMod port reported that images above about 3.66 MB do not boot; the working image is 3,596,288 B. Until measured, that is the budget for kernel plus ramdisk. |
+| Is there a way to talk to the slot over USB? | Yes, once the image selects a USB mode itself. The original ClockworkMod image never does (two dead lines in its `init.rc`), so the watch stays off the bus. With the mode the stock firmware uses, `eth_adb`, written to `/dev/usb_device_mode`, `adb` reaches a root shell 32 s after `adb reboot recovery`. See [`../slot/`](../slot/). |
+| Which kernel command line does the slot get? | The one stored in the boot image header. The bootloader appends `androidboot.mode=…` and nothing else; its own default (partition names, serial number) is only used when the header's is empty. |
+| Does the watch charge while the slot runs? | Not managed: the battery status reads `Unknown`. Charging is done by the stock firmware's userspace. Sessions in the slot are kept short. |
 
-The first image that goes into the slot is therefore not a port at all. It is the stock kernel
-with a tiny ramdisk that records what it sees, clears the request and reboots: a self-returning
-probe. Rung 1 step 1a is this probe plus the measurements it enables.
+The unmeasured rows decide how risky a kernel of our own in the slot is. They can now be measured
+from a position of safety: the slot holds an image that boots, gives a root shell over USB, and
+returns to the stock firmware on `adb reboot`, all without touching the watch.
+
+That fixes the working cycle for every rung:
+
+```
+stock firmware ── scripts/slot-write.sh ──► image in the slot
+      ▲                                          │ adb reboot recovery
+      │ adb reboot                               ▼
+      └──────────────────────────────── slot environment (adb, root)
+```
 
 ## 3. Kernel (decided for the 4.4W rungs, open above)
 
@@ -93,9 +107,9 @@ Two ways to make both sides agree on a 2.6.32 kernel:
 |---|---|---|
 | Kernel | take the 1.10 driver from the Defy tree; same lineage, already 2.6.32.9 | backport the 1.12 driver and the sync framework from the donor's 3.10 tree |
 | Userspace | replace the donor's GPU libraries with the 1.10 set for Android 4.3/4.4 | keep the donor's GPU libraries untouched |
-| Evidence | the Defy's Android 4.4 builds are reported to use this pair (to be re-checked against its vendor tree) | none yet |
+| Evidence | the Defy's vendor tree (`Quarx2k/proprietary_vendor_motorola`) ships TI's `gfx_rel_es5.x` set in its Android 4.4 branch and a `ti_sgx_1.10` set in its Android 5.0 branch; version strings still to be read from the libraries | none yet |
 | Cost | the donor's SurfaceFlinger has to accept a foreign gralloc; no hardware composer | a kernel backport from 3.10 to 2.6.32 |
-| Carries to later rungs | unknown: the 1.10 set was published for Android 4.3 and is only known to work up to 4.4 | yes, up to rung 7; rung 8 needs `MOT_BUILD=4` |
+| Carries to later rungs | possibly to Android 5.0, since the Defy used it there; nothing is known for 5.1 and 6.0 | yes, up to rung 7; rung 8 needs `MOT_BUILD=4` |
 
 Plan: A first, because it is the shortest path to pixels on rung 1. B is investigated in
 parallel, because rungs 4 and above cannot do without it unless the kernel changes to 3.10.

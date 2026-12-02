@@ -1,0 +1,4 @@
+
+# Added by motoactv-android-wear: select the USB gadget mode so that adbd is reachable.
+service usbmode /sbin/sh /sbin/usbmode.sh
+    oneshot

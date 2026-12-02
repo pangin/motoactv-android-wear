@@ -2,8 +2,9 @@
 
 Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting from the very first one.
 
-> **Status: rung 0.** The watch has been backed up and measured. Nothing built from this repository
-> has booted on it yet. Progress is tracked in [`rungs/`](rungs/).
+> **Status: rung 0.** The watch is backed up and measured, and its recovery slot now boots an image
+> repacked here that gives a root shell over adb and returns to the stock firmware on `adb reboot`.
+> No Android Wear code has run on it yet. Progress is tracked in [`rungs/`](rungs/).
 
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
 Moto 360 1세대의 시스템 이미지를 가장 초기 빌드(4.4W.1, KGW42N)부터 한 단계씩 올려 가며 옮깁니다.
@@ -107,7 +108,8 @@ that writes; the short version:
 |---|---|
 | [`docs/`](docs/) | ladder, hardware, architecture, safety rules |
 | [`rungs/`](rungs/) | one log per rung: plan, measurements, what worked and what did not |
-| [`scripts/`](scripts/) | backup, probing, donor download and unpacking |
+| [`scripts/`](scripts/) | backup, probing, donor download, boot image tools, writing the recovery slot |
+| [`slot/`](slot/) | recipes for the images that go into the recovery slot |
 | [`kernel/`](kernel/) | build environment and patches for the kernels used by the rungs |
 | [`donors.tsv`](donors.tsv) | every donor image with size and checksum |
 

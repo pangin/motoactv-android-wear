@@ -76,9 +76,13 @@ Both use the standard Android boot image header, version 0.
 | Whole image | 2,959,360 B of 8 MiB | 3,596,288 B of 9 MiB |
 | Command line in the header | empty | present |
 
-The rest of both partitions is zero. The recovery slot therefore has room for a boot image of up
-to 9 MiB, three times the size of the stock one, as far as the partition is concerned. What the
-bootloader accepts is a separate question (see [`architecture.md`](architecture.md)).
+The rest of both partitions is zero. The recovery image is ClockworkMod 5.x, ported to this watch
+in 2012; its kernel is an older build than the one in `boot`.
+
+The partition would hold a boot image of 9 MiB, but the bootloader is reported not to boot images
+above about 3.66 MB from this slot (the working ClockworkMod image is 3,596,288 B). Until that is
+measured here, 3.66 MB is the budget for kernel plus ramdisk
+(see [`architecture.md`](architecture.md)).
 
 ## From the manufacturer's kernel source and community notes
 

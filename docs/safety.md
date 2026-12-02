@@ -76,7 +76,14 @@ watch switched off. Nothing in this project may put that at risk.
 |---|---|
 | Bootloader | MBM `03.14`, loader `03.12` |
 | Signature check on `boot` | none: it holds a repacked, unsigned image (ClearDroid) and boots |
-| `recovery` | holds ClockworkMod recovery, not the stock one; booting it has not been tested here yet |
+| `recovery` | holds ClockworkMod recovery, not the stock one |
+| `adb reboot recovery` from the stock firmware | boots the image in the recovery slot |
+| Leaving ClockworkMod | "reboot system now" returns to the stock firmware; nothing sticks, `misc` stays `0xFF` |
+| ClockworkMod menu keys | VOLUME UP and DOWN move, POWER selects |
+| USB while the original ClockworkMod runs | the watch does not enumerate at all: no `adb`, no storage |
+| USB with the `cwm-adb` image in the slot | `adb` root shell after 32 s; `adb reboot` returns to the stock firmware in 51 s |
+| Writing the slot from the stock firmware | `dd` as root, read back identical; the write does not disturb the running system |
+| Charging while the slot runs | not managed (battery status `Unknown`) |
 | Recovery request block in `misc` | empty (`0xFF`) in normal operation |
 | Reading a partition through `adb pull /dev/block/…` | works as root, 2.5 to 4.5 MB/s |
 
