@@ -1,0 +1,5 @@
+# MOTOACTV device nodes for the KGW42N image in the recovery slot. ueventd reads this file after
+# /ueventd.rc, as /ueventd.${ro.hardware}.rc.
+
+# Bluetooth through TI's shared transport (kernel patch 0005), as on the Moto 360.
+/dev/hci_tty              0660   bluetooth  net_bt_stack

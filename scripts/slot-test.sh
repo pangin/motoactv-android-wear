@@ -16,6 +16,8 @@
 #      The kernel logs how many frames per second go to the panel (dsi_fps).
 #      Once Android has started, its screen is kept on while USB is connected, so that the panel
 #      can be watched for the whole run (ACTV_STAY_AWAKE=0 leaves the screen timeout alone).
+#      ACTV_ON_START is a shell command run once on the watch at that moment, in the
+#      background (for example 'sleep 20; input tap 110 88' to pick a language in the setup).
 #      A restart during the watch is told by the boot id, and where the watch went afterwards
 #      is recorded. With ACTV_DENSITIES (for example "140 120") Android then gets each of these
 #      screen densities in turn, its screen is woken and a snapshot taken, and finally its own
@@ -23,8 +25,9 @@
 #      density has to leave room for it.
 #   5. collect: kernel version and command line, boot info, kernel log, mounts, memory, display,
 #      the wake locks held at that moment; on Android 4.4 also the input devices as the kernel
-#      describes them and as Android took them, and what the touch screen and the buttons
-#      reported during the run (recorded by the image itself, slot/kgw42n)
+#      describes them and as Android took them, what the touch screen and the buttons
+#      reported during the run (recorded by the image itself, slot/kgw42n), and the state of
+#      Bluetooth's shared transport
 #   6. way home: "reboot" (default) or "recovery". From the slot, a kernel started with
 #      actv_clear_fota (kernel patch 0002) turns adb reboot recovery into a plain restart, so the
 #      stock firmware has to answer either way. If the slot answers instead, a plain adb reboot
@@ -37,7 +40,7 @@
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-[ $# -ge 1 ] || { sed -n '2,36p' "${BASH_SOURCE[0]}"; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,39p' "${BASH_SOURCE[0]}"; exit 1; }
 IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"; WAY="${4:-reboot}"
 EVERY="${ACTV_SNAP_EVERY:-10}"
 FB_W=220; FB_H=176      # the MOTOACTV's panel
@@ -119,6 +122,16 @@ stay_awake() {
   log "$(el) Android has started: its screen stays on while USB is connected (svc power stayon usb)"
 }
 
+# ACTV_ON_START, once, as soon as Android has started; its output goes to on-start.txt.
+STARTED=0
+on_start() {
+  [ "$STARTED" = 0 ] && [ -n "${ACTV_ON_START:-}" ] || return 0
+  [ "$(ash getprop sys.boot_completed)" = 1 ] || return 0
+  STARTED=1
+  ash "$ACTV_ON_START" > "$OUT/on-start.txt" 2>&1 &
+  log "$(el) on the watch, once: $ACTV_ON_START"
+}
+
 # watch_slot <seconds>: snapshots until the time is up. Fails when the image stops answering
 # with its boot id (asked three times, adb can be slow while the image is busy).
 watch_slot() {
@@ -128,6 +141,7 @@ watch_slot() {
     [ "$id" = "$BOOT" ] || return 1
     n=$((n + 1)); snap "$(printf '%03d' "$n")"
     stay_awake
+    on_start
     sleep "$EVERY"
   done
 }
@@ -264,6 +278,9 @@ else
     adb_ pull "/tmp/keys-$b.bin" "$(hostpath "$OUT/keys-$b.bin")" </dev/null >/dev/null 2>&1
   done
   ash 'wm size; wm density' >> "$OUT/display.txt" 2>&1
+  # Bluetooth through TI's shared transport (kernel patch 0005): the device nodes, what the kim
+  # driver holds, and the Bluetooth properties.
+  ash 'ls -l /dev/hci_tty /dev/ttyS1; for f in install dev_name baud_rate flow_cntrl; do echo "kim $f: $(cat /sys/devices/platform/kim/$f)"; done; getprop | grep -i -E "bluetooth|bt\."' > "$OUT/bt.txt" 2>&1
 fi
 sheet
 echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
@@ -309,6 +326,15 @@ if [ -s "$OUT/input.txt" ]; then
       BEGIN { split("3 HOME 4 BACK 24 VOLUME_UP 25 VOLUME_DOWN 26 POWER 79 HEADSETHOOK 82 MENU 85 MEDIA_PLAY_PAUSE 224 WAKEUP", a, " ")
               for (i = 1; i < 18; i += 2) name[a[i]] = a[i + 1] }
       { printf "%s%d -> %d %s", (n++ ? ", " : ""), $1, $2, name[$2] }')"
+fi
+if [ -s "$OUT/bt.txt" ]; then
+  # Which init script the kim driver asked for, whether it ran, and how often Android's
+  # Bluetooth service started.
+  echo "bluetooth: $(cat "$OUT"/live/*-dmesg.txt "$OUT/dmesg.txt" 2>/dev/null | tr -d '\r' |
+    grep -o -E 'TIInit_[0-9]+\.[0-9]+\.[0-9]+\.bts|request_firmware failed[^)]*\)|response timeout during fw download|waiting for ver info- timed out|ldisc_install = [01]' |
+    sort | uniq -c | awk '{ c = $1; $1 = ""; printf "%s%s x%d", (n++ ? "," : ""), $0, c }'); Android: $(
+    grep -c 'Bluetooth Adapter name changed' "$OUT/logcat-system.txt" 2>/dev/null) adapter starts, $(
+    grep -c -E 'BluetoothAdapterState.*(ON|STATE_ON)|Bluetooth state ON|Bluetooth enabled' "$OUT"/logcat-*.txt 2>/dev/null | awk -F: '{ s += $NF } END { print s + 0 }') state-on lines"
 fi
 
 # ── 6. home ─────────────────────────────────────────────────────────────────

@@ -20,6 +20,11 @@ CONFIG_IKCONFIG_PROC=y
 # that dies before it can log anything.
 CONFIG_DEBUG_USER=y
 
+# Bluetooth for Android 4.4's stack: TI's shared transport and its /dev/hci_tty (kernel patch
+# 0005). The board file then registers the kim device instead of wl127x-rfkill.
+CONFIG_TI_ST=y
+CONFIG_ST_HCI=y
+
 # Built from the g2-wear tree (kernel/patches/g2), which also turns on the CP15 thread register
 # (HAS_TLS_REG). That one has no prompt and cannot be set here.
 

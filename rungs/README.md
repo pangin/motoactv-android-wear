@@ -6,7 +6,7 @@ in the order it happened. The rungs and their gates are defined in [`../docs/lad
 | Rung | Build | Log | State |
 |---|---|---|---|
 | 0 | stock 2.3.4 | [`00-baseline.md`](00-baseline.md) | in progress |
-| 1 | `KGW42N` (4.4W.1) | [`01-kgw42n.md`](01-kgw42n.md) | in progress: slot ready, donor analysed |
+| 1 | `KGW42N` (4.4W.1) | [`01-kgw42n.md`](01-kgw42n.md) | in progress: Android Wear starts to its setup screen on the panel; touch, buttons and backlight work, Bluetooth turns on. Open: pairing, persistent data, sensors, charging, the GPU |
 | 2 | `KGW42R` (4.4W.1) | | |
 | 3 | `KNX01S` (4.4W.2) | | |
 | 4 | `LWX48T` (5.0.1) | | |

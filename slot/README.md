@@ -9,7 +9,7 @@ themselves are built from your own backup and are not stored in the repository.
 |---|---|---|
 | [`cwm-adb/`](cwm-adb/) | The ClockworkMod recovery found on rooted MOTOACTVs, made reachable over adb | works |
 | [`probe/`](probe/) | A test bench for kernels: the stock boot ramdisk with a minimal `init.rc` | works with ClockworkMod's kernel and with a kernel built here |
-| [`kgw42n/`](kgw42n/) | Rung 1: the KGW42N ramdisk adapted to this watch, system image from the media partition | starts Android Wear 4.4W completely, to its setup screen, laid out for the panel (density 160); touch screen, buttons and backlight work; see [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md) |
+| [`kgw42n/`](kgw42n/) | Rung 1: the KGW42N ramdisk adapted to this watch, system image from the media partition | starts Android Wear 4.4W completely, to its setup screen, laid out for the panel (density 160); touch screen, buttons and backlight work; Bluetooth turns on, with the WL1271's init script in the ramdisk; see [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md) |
 | [`slotguard/`](slotguard/) | A 6 kB static program for images in the slot: adb on USB, then home to the stock firmware after a timeout, with a wake lock held so that a sleeping system cannot stop the countdown | used by `kgw42n`; its restart brought a 4.4W system home on the watch, and its wake lock was seen held in `/proc/wakelocks` while Android slept (sixth 1b attempt) |
 
 ## cwm-adb: a recovery you can talk to
@@ -77,7 +77,11 @@ or a restart during the watch thus leaves its last traces on the host. With Andr
 collects the input devices, as the kernel describes them and as Android took them, what the
 touch screen and the buttons reported during the run (recorded by the `kgw42n` image itself),
 and in every snapshot the last events Android dispatched. `ACTV_DENSITIES="140 120"` adds a
-snapshot at each of these screen densities after the watch.
+snapshot at each of these screen densities after the watch. It collects the Bluetooth device
+nodes and the shared transport driver's files (`bt.txt`) and sums up what the driver and
+Android logged about the adapter. `ACTV_ON_START='sleep 20; input tap 110 88'` runs a command on
+the watch once Android has started: here a tap, with which a test walks through the first setup
+page by itself.
 The slot is told from the stock firmware by the kernel command line (only images for the slot
 name `p1(mbmloader)`), and a restart by the boot id. Measured on 2026-12-03: adb answers about 30 s after `adb reboot recovery`, the
 stock firmware is back about 100 s after the start. Results: [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md).

@@ -37,6 +37,14 @@ patch /framework/framework-res.apk 0xaae5ec ffffffff 00000000
 patch /framework/framework-res.apk 0x3953b1 ad00ce6e 59607272
 patch /framework/framework-res.apk 0xb0e227 ad00ce6e 59607272
 
+# The Bluetooth name. The Moto 360 build compiled its default name into the Bluetooth stack
+# (BTM_DEF_LOCAL_NAME "Moto 360"): btif_get_default_local_name() copies it and never looks at
+# ro.product.model, which the slot's default.prop sets to MOTOACTV. The phone and the setup
+# screen see that name. Both copies in the library become "MOTOACTV", the same length: the one
+# that function copies (0xd0dd5) and one in initialized data (0x10574b).
+patch /lib/hw/bluetooth.default.so 0xd0dd5 4d6f746f20333630 4d4f544f41435456
+patch /lib/hw/bluetooth.default.so 0x10574b 4d6f746f20333630 4d4f544f41435456
+
 # The hardware composer only reads vsync from a sysfs file the 2.6.32 display driver lacks.
 rm /lib/hw/hwcomposer.minnow.so
 

@@ -50,12 +50,25 @@ on post-fs-data
     chmod 0644 /data/system/devices/keylayout/cpcap-key.kl
     chmod 0644 /data/system/devices/keylayout/sholes-keypad.kl
     chmod 0644 /data/system/devices/keylayout/hs-key.kl
+    # Bluetooth: the WL1271 sits on the second UART. uim-sysfs opens it to put TI's shared
+    # transport on it (kernel patch 0005), as the Moto 360 does with its ttyO1.
+    chmod 0660 /dev/ttyS1
+    chown bluetooth net_bt_stack /dev/ttyS1
 
 on boot
     start adbd
     # A debug switch of the kernel's DSI driver: the kernel log gets "fps * 100: <n>" for every
     # second in which frames were handed to the panel. adb is not root here, so init sets it.
     write /sys/module/omapdss/parameters/dsi_fps 1
+
+# Bluetooth: TI's user-space init manager, the Moto 360's own. When the Bluetooth stack opens
+# /dev/hci_tty, the kernel's kim driver powers the chip and asks for its line discipline through
+# /sys/devices/platform/kim/install; uim-sysfs then sets /dev/ttyS1 to the speed kim names and
+# installs the discipline, and kim loads the chip's init script (/firmware/image/TIInit_*.bts).
+service uim /system/bin/uim-sysfs
+    class core
+    user bluetooth
+    group bluetooth net_bt_admin
 
 # The FUSE daemon behind /mnt/shell/emulated, as on the Moto 360 (1023 is media_rw).
 service sdcard /system/bin/sdcard -u 1023 -g 1023 -l /data/media /mnt/shell/emulated
