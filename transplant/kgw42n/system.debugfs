@@ -13,6 +13,14 @@ rm /lib/egl/libGLESv2_POWERVR_SGX530_125.so
 rm /lib/hw/gralloc.omap3.so
 copy /lib/egl/libGLES_android.so /lib/egl/libGLES_soft.so
 
+# SurfaceFlinger: two frame buffers instead of three. The Moto 360 build asks for three
+# (FramebufferSurface calls setDefaultMaxBufferCount(3), a build option of that device), and
+# gralloc.default can hand out only the pages of the framebuffer, of which it requests two. The
+# third allocation failed, and the software renderer then read through a NULL buffer in
+# eglSwapBuffers: SIGSEGV at address 0x20, 51 times in 240 s on the watch. Two is what Android
+# itself defaults to and what the emulator runs with. The instruction is "movs r1, #3" (03 21).
+patch /lib/libsurfaceflinger.so 0x1d22a 0321 0221
+
 # The hardware composer only reads vsync from a sysfs file the 2.6.32 display driver lacks.
 rm /lib/hw/hwcomposer.minnow.so
 

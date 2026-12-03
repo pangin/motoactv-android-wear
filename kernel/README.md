@@ -64,7 +64,7 @@ SourceForge by hand.
 | Variant | Configuration | zImage | Release string | On the watch |
 |---|---|---|---|---|
 | `stock` | `mapphone_defconfig`, tree `g2-merged` | 2,792,112 B | `2.6.32.9` | boots from the recovery slot (2026-12-03) |
-| `wear-4.4` | plus [`configs/wear-4.4.fragment`](configs/wear-4.4.fragment): ext4, FUSE, `/proc/config.gz`, `DEBUG_USER`; tree `g2-wear` | 2,952,736 B | `2.6.32.9-g14d91d3`, as the stock kernel, so that the stock modules load | runs the Android 4.4W userspace from the slot; the first half of patch 0002 measured in the probe, the build with both halves not booted yet |
+| `wear-4.4` | plus [`configs/wear-4.4.fragment`](configs/wear-4.4.fragment): ext4, FUSE, `/proc/config.gz`, `DEBUG_USER`; tree `g2-wear` | 2,952,736 B | `2.6.32.9-g14d91d3`, as the stock kernel, so that the stock modules load | runs the Android 4.4W userspace from the slot, 240 s without an oops; both halves of patch 0002 measured on the watch |
 
 Each variant builds in about five minutes on an idle machine, with 0 errors. Compared with the
 kernel on the watch (`scripts/symdiff.py` against `/proc/kallsyms`), the `stock` variant has

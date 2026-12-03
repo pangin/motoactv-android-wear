@@ -6,3 +6,14 @@ ro.debuggable=1
 ro.adb.secure=0
 ro.allow.mock.location=0
 persist.sys.usb.config=adb
+#
+# Step 1b draws in software. The software renderer has OpenGL ES 1 only, and every view asks for
+# OpenGL ES 2 unless Android believes there is none. Its test for that is the emulator's
+# (android_view_GLES20Canvas_isAvailable): hardware drawing counts as available when
+# ro.kernel.qemu is not set at all, or when ro.kernel.qemu.gles is 1. The value 0 switches it
+# off without making the system take itself for an emulator: libEGL, libcutils,
+# libhardware_legacy and libc look at the value (read in the donor's binaries), as the
+# framework's Java code does. Two places in the media libraries only ask whether the property
+# is set: MediaPlayer's audio output then keeps more buffers, and the software video renderer
+# draws RGB565 instead of YV12.
+ro.kernel.qemu=0

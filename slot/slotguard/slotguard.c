@@ -10,8 +10,13 @@
  *    in its place when the device is not there yet.
  * 2. When <seconds> have passed, unless /tmp/stay exists, it flushes the file systems and restarts
  *    the watch with a plain restart, which brings it back to the stock firmware.
+ * 3. While it counts it holds a wake lock named "slotguard". An Android kernel suspends as soon
+ *    as no wake lock is held, and a suspended watch does not count the seconds: a system that
+ *    puts the watch to sleep would otherwise stop the countdown. The lock is given back when
+ *    slotguard stays.
  *
- * -n is a dry run for trying the binary on the stock firmware: no USB write, no restart.
+ * -n is a dry run for trying the binary on the stock firmware: no USB write, no wake lock, no
+ * restart.
  *
  * Why a binary and not a shell script: an image in the slot must find its way back even when the
  * system partition did not mount, and the ramdisk has no shell of its own. So: no C library,
@@ -118,6 +123,17 @@ static void select_usb_mode(void)
     }
 }
 
+/* Take or give back the wake lock. Without the interface (a kernel that is not Android's) the
+ * open fails and nothing happens. */
+static void wake_lock(int hold)
+{
+    long fd = sc(SYS_open, (long)(hold ? "/sys/power/wake_lock" : "/sys/power/wake_unlock"), O_WRONLY, 0, 0);
+    if (fd >= 0) {
+        sc(SYS_write, fd, (long)"slotguard", 9, 0);
+        sc(SYS_close, fd, 0, 0, 0);
+    }
+}
+
 static long parse_seconds(const char *s)
 {
     long v = 0;
@@ -151,12 +167,16 @@ void slotguard_main(long *sp)
         quit(2);
     }
     say(dry ? "dry run, would restart after seconds:" : "restart after seconds:", total);
+    if (!dry)
+        wake_lock(1);
 
     while (t < total) {
         if (t < USB_PHASE && !dry)
             select_usb_mode();
         if (t >= USB_PHASE && sc(SYS_access, (long)"/tmp/stay", F_OK, 0, 0) == 0) {
             say("/tmp/stay found, staying", -1);
+            if (!dry)
+                wake_lock(0);
             quit(0);
         }
         nap(t < USB_PHASE ? USB_EVERY : 1);
@@ -165,6 +185,8 @@ void slotguard_main(long *sp)
 
     if (sc(SYS_access, (long)"/tmp/stay", F_OK, 0, 0) == 0) {
         say("/tmp/stay found, staying", -1);
+        if (!dry)
+            wake_lock(0);
         quit(0);
     }
     if (dry) {

@@ -8,10 +8,11 @@
 #   2. scripts/slot-write.sh <image> (the current slot content is saved first)
 #   3. adb reboot recovery, wait for the next boot, make sure it is the slot that answers
 #   4. with [seconds]: watch the image that long. Every ACTV_SNAP_EVERY seconds (default 10) a
-#      snapshot goes to live/: uptime, memory, processes, kernel log and the raw Android log
+#      snapshot goes to live/: uptime, memory, processes, kernel log, the raw Android log
 #      buffers (Android 4.4's logcat cannot read this kernel's logger; scripts/logger-v1.py
-#      decodes and merges them into logcat-*.txt). A restart during the watch is told by the
-#      boot id, and where the watch went afterwards is recorded.
+#      decodes and merges them into logcat-*.txt) and the framebuffer with its state and the
+#      backlight level (scripts/fb2png.py puts all of them into screen.png). A restart during
+#      the watch is told by the boot id, and where the watch went afterwards is recorded.
 #   5. collect: kernel version and command line, boot info, kernel log, mounts, memory, display
 #   6. way home: "reboot" (default) or "recovery". From the slot, a kernel started with
 #      actv_clear_fota (kernel patch 0002) turns adb reboot recovery into a plain restart, so the
@@ -28,6 +29,7 @@
 [ $# -ge 1 ] || { sed -n '2,26p' "${BASH_SOURCE[0]}"; exit 1; }
 IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"; WAY="${4:-reboot}"
 EVERY="${ACTV_SNAP_EVERY:-10}"
+FB_W=220; FB_H=176      # the MOTOACTV's panel
 case "$WAY" in reboot|recovery) ;; *) die "the way home is 'reboot' or 'recovery', not '$WAY'" ;; esac
 OUT="$ACTV_PRIVATE/slot-tests/$(date +%Y%m%d-%H%M%S)-$LABEL"
 mkdir -p "$OUT"
@@ -59,6 +61,12 @@ snap() {
   for b in main system events; do
     adb_ pull "/tmp/.log-$b" "$(hostpath "$d/$n-log-$b.bin")" </dev/null >/dev/null 2>&1
   done
+  # The framebuffer memory, all pages, and what the driver says about it. Closing the device
+  # makes this kernel send the current page to the panel once more (omapfb_release), so a
+  # snapshot can refresh a panel that had missed an update.
+  ash 'cd /sys/class/graphics/fb0 && for f in virtual_size pan bits_per_pixel stride; do echo "$f $(cat $f)"; done; echo "backlight $(cat /sys/class/leds/lcd-backlight/brightness)"' > "$d/$n-fb.txt" 2>&1
+  ash 'dd if=/dev/graphics/fb0 of=/tmp/.fb bs=4096 2>/dev/null' >/dev/null 2>&1
+  adb_ pull /tmp/.fb "$(hostpath "$d/$n-fb.bin")" </dev/null >/dev/null 2>&1
 }
 
 # watch_slot <seconds>: snapshots until the time is up. Fails when the image stops answering
@@ -83,6 +91,16 @@ decode_logs() {
       $(for f in $files; do hostpath "$f"; done) > "$OUT/logcat-$b.txt"
   done
   echo "android log: $(for b in main system events; do printf '%s %s lines  ' $b "$(grep -c . "$OUT/logcat-$b.txt" 2>/dev/null || echo 0)"; done)"
+}
+
+# One picture of every framebuffer snapshot: pages top to bottom, snapshots left to right.
+sheet() {
+  local files
+  files="$(ls "$OUT"/live/*-fb.bin 2>/dev/null)"
+  [ -n "$files" ] || return 0
+  # shellcheck disable=SC2046
+  "$PY" "$ACTV_ROOT/scripts/fb2png.py" "$FB_W" "$FB_H" "$(hostpath "$OUT/screen.png")" \
+    $(for f in $files; do hostpath "$f"; done) || warn "no picture of the framebuffer snapshots"
 }
 
 # ── 1. checks ───────────────────────────────────────────────────────────────
@@ -126,6 +144,7 @@ if [ "$OBSERVE" -gt 0 ]; then
     RESULT=slot-restarted
     warn "$(el) the image went away during the watch, after $(ls "$OUT"/live/*-ps.txt 2>/dev/null | wc -l) snapshots"
     decode_logs
+    sheet
     if wait_restart "$BOOT" 300; then
       if [ "$(running)" = stock ]; then
         ok "$(el) it restarted into the stock firmware: $(why_booted boot-restart.txt)"
@@ -156,7 +175,7 @@ ash 'dmesg'                  > "$OUT/dmesg.txt"
 ash 'cat /proc/mounts'       > "$OUT/mounts.txt"
 ash 'cat /proc/meminfo'      > "$OUT/meminfo.txt"
 ash 'cat /proc/partitions'   > "$OUT/partitions.txt"
-ash 'cat /sys/class/graphics/fb0/modes; cat /proc/pvr/version' > "$OUT/display.txt" 2>&1
+ash 'cd /sys/class/graphics/fb0 && for f in modes virtual_size pan bits_per_pixel stride; do echo "$f $(cat $f)"; done; echo "backlight $(cat /sys/class/leds/lcd-backlight/brightness) of $(cat /sys/class/leds/lcd-backlight/max_brightness)"; cat /proc/pvr/version' > "$OUT/display.txt" 2>&1
 ash 'cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/battery/status' > "$OUT/battery.txt"
 ash 'ps'                     > "$OUT/ps.txt"
 ash 'cat /proc/filesystems'  > "$OUT/filesystems.txt"
@@ -170,6 +189,7 @@ if [ "$(ash getprop ro.build.version.sdk)" -le 10 ] 2>/dev/null; then
 else
   mkdir -p "$OUT/live"; snap last; decode_logs
 fi
+sheet
 echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
 echo "processes: $(grep -c . "$OUT/ps.txt")"
 grep -E 'MemTotal|MemFree' "$OUT/meminfo.txt"

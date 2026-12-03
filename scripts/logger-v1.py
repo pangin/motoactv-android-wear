@@ -68,7 +68,10 @@ def main():
         tag, _, msg = rest.partition(b"\0")
         msg = msg.rstrip(b"\0").decode("utf-8", "replace")
         tag = tag.decode("utf-8", "replace")
-        for line in msg.split("\n") or [""]:
+        lines = msg.split("\n")
+        if len(lines) > 1 and lines[-1] == "":
+            lines.pop()                           # a message ending in a newline, as logcat prints it
+        for line in lines:
             print("%s %5d %5d %s %s: %s" % (stamp, pid, tid, prio, tag, line))
 
 

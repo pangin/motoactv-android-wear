@@ -6,11 +6,18 @@
   ext4.py manifest <image> [--sha1]         every file: type, mode, uid, gid, size, [sha1,] path, link target
   ext4.py cat      <image> <path>           print one file
   ext4.py extract  <image> <path> <output>  copy one file out
+  ext4.py patch    <image> <path> <offset> <old hex> <new hex>
+                                            replace bytes of one file where they are stored
 
-Read-only, standard library only, works the same on Linux, macOS and Windows. It understands
-what Android system images use: extents (ext4, as written by make_ext4fs) and the classic block
-maps (ext3, which is what the MOTOACTV's own system partition is). Extended attributes are not
-read, so this is for looking, not for rebuilding an image.
+Standard library only, works the same on Linux, macOS and Windows. It understands what Android
+system images use: extents (ext4, as written by make_ext4fs) and the classic block maps (ext3,
+which is what the MOTOACTV's own system partition is). Extended attributes are not read, so this
+is for looking, not for rebuilding an image.
+
+Every command but `patch` only reads. `patch` writes the new bytes into the data blocks of the
+file and nothing else: the bytes found there must be the old ones, old and new have the same
+length, and the inode, its times and its attributes stay as they are. The offset may be given
+as 0x... .
 """
 
 import hashlib
@@ -19,6 +26,7 @@ import struct
 import sys
 
 EXTENTS_FL = 0x80000
+INLINE_DATA_FL = 0x10000000
 S_IFMT, S_IFDIR, S_IFLNK, S_IFREG = 0o170000, 0o040000, 0o120000, 0o100000
 KIND = {0o040000: "d", 0o120000: "l", 0o100000: "-", 0o020000: "c", 0o060000: "b", 0o010000: "p", 0o140000: "s"}
 
@@ -135,6 +143,22 @@ class Ext4:
                 out[start:start + len(chunk)] = chunk
         return bytes(out)
 
+    def locate(self, ino, offset):
+        """Where in the image one byte of a regular file is stored; None for a hole."""
+        if ino["flags"] & INLINE_DATA_FL:
+            return None
+        bs = self.block_size
+        want, within = divmod(offset, bs)
+        if ino["flags"] & EXTENTS_FL:
+            for lblock, pblock, count, init in self._extents(ino["i_block"]):
+                if init and lblock <= want < lblock + count:
+                    return (pblock + want - lblock) * bs + within
+        else:
+            for lblock, pblock in self._mapped(ino):
+                if lblock == want:
+                    return pblock * bs + within
+        return None
+
     # ── directories ──────────────────────────────────────────────────────────
     def listdir(self, ino):
         data = self.read(ino)
@@ -219,6 +243,35 @@ def main():
             with open(args[1], "wb") as f:
                 f.write(data)
             print("%s: %d bytes" % (args[1], len(data)))
+    elif command == "patch" and len(args) == 4:
+        path, offset = args[0], int(args[1], 0)
+        try:
+            old, new = bytes.fromhex(args[2]), bytes.fromhex(args[3])
+        except ValueError:
+            sys.exit("old and new bytes are written in hex, two digits a byte")
+        if not old or len(old) != len(new):
+            sys.exit("old and new must have the same length, at least one byte")
+        ino = fs.lookup(path)
+        if ino is None or (ino["mode"] & S_IFMT) != S_IFREG:
+            sys.exit("%s: not a regular file in this image" % path)
+        if offset < 0 or offset + len(old) > ino["size"]:
+            sys.exit("%s: bytes %d..%d are outside the file (%d bytes)" % (path, offset, offset + len(old) - 1, ino["size"]))
+        where = [fs.locate(ino, offset + i) for i in range(len(old))]
+        if None in where:
+            sys.exit("%s: a byte of that range is not stored in a data block" % path)
+        found = bytes(fs.m[w] for w in where)
+        if found == new:
+            print("%s: already %s at 0x%x" % (path, new.hex(), offset))
+            return
+        if found != old:
+            sys.exit("%s: found %s at 0x%x, expected %s" % (path, found.hex(), offset, old.hex()))
+        fs.m.close()
+        fs.f.close()
+        with open(sys.argv[2], "r+b") as f:
+            for w, b in zip(where, new):
+                f.seek(w)
+                f.write(bytes([b]))
+        print("%s: %s -> %s at 0x%x (image offset 0x%x)" % (path, old.hex(), new.hex(), offset, where[0]))
     else:
         sys.exit(__doc__)
 

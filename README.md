@@ -5,8 +5,10 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 > **Status: rung 1, step 1b.** The Moto 360's Android 4.4W userspace (KGW42N) starts on the
 > MOTOACTV from the recovery slot: a kernel built here from Motorola's source, with two patches,
 > runs the donor's `init` and its native services, with the system image as a file on the media
-> partition. SurfaceFlinger still crashes, so the Wear framework has not started yet. The stock
-> firmware stays untouched. Progress: [`rungs/`](rungs/).
+> partition, and stays up for a whole test. SurfaceFlinger still crashes, which keeps the Wear
+> framework from starting: it asks for three frame buffers where the software path has two. The
+> fix is in the recipe and not yet tried on the watch. The stock firmware stays untouched.
+> Progress: [`rungs/`](rungs/).
 
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
 Moto 360 1세대의 시스템 이미지를 가장 초기 빌드(4.4W.1, KGW42N)부터 한 단계씩 올려 가며 옮깁니다.
@@ -33,7 +35,7 @@ Moto 360 hardware (kernel, boot image, hardware abstraction layers, device confi
 | Rung | Release | Android | Build | Donor image | Status |
 |---|---|---|---|---|---|
 | 0 | stock | 2.3.4 | — | — | **nearly done**: backup, measurements, stock kernel rebuilt from source |
-| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: the donor's init and native services run; SurfaceFlinger does not yet |
+| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: the donor's init and native services run; SurfaceFlinger does not yet (cause found) |
 | 2 | 4.4W.1 | 〃 | `KGW42R` | factory image | |
 | 3 | 4.4W.2 | 〃 | `KNX01S` | incremental OTA on `KGW42R` | |
 | 4 | 5.0.1 | 5.0, API 21 | `LWX48T` | incremental OTA on `KNX01S` | |
@@ -110,7 +112,7 @@ that writes; the short version:
 |---|---|
 | [`docs/`](docs/) | ladder, hardware, architecture, safety rules |
 | [`rungs/`](rungs/) | one log per rung: plan, measurements, what worked and what did not |
-| [`scripts/`](scripts/) | backup, probing, donor download, boot image tools, writing the recovery slot |
+| [`scripts/`](scripts/) | backup, probing, donor download, tools for boot images, system images and binaries, writing and testing the recovery slot |
 | [`slot/`](slot/) | recipes for the images that go into the recovery slot |
 | [`kernel/`](kernel/) | build environment and patches for the kernels used by the rungs |
 | [`donors.tsv`](donors.tsv) | every donor image with size and checksum |

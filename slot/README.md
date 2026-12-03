@@ -10,7 +10,7 @@ themselves are built from your own backup and are not stored in the repository.
 | [`cwm-adb/`](cwm-adb/) | The ClockworkMod recovery found on rooted MOTOACTVs, made reachable over adb | works |
 | [`probe/`](probe/) | A test bench for kernels: the stock boot ramdisk with a minimal `init.rc` | works with ClockworkMod's kernel and with a kernel built here |
 | [`kgw42n/`](kgw42n/) | Rung 1: the KGW42N ramdisk adapted to this watch, system image from the media partition | starts the 4.4W userspace; see [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md) |
-| [`slotguard/`](slotguard/) | A 6 kB static program for images in the slot: adb on USB, then home to the stock firmware after a timeout | used by `kgw42n`; its restart brought a 4.4W system home on the watch |
+| [`slotguard/`](slotguard/) | A 6 kB static program for images in the slot: adb on USB, then home to the stock firmware after a timeout, with a wake lock held so that a sleeping system cannot stop the countdown | used by `kgw42n`; its restart brought a 4.4W system home on the watch (the wake lock is newer and not yet run there) |
 
 ## cwm-adb: a recovery you can talk to
 
@@ -66,9 +66,10 @@ scripts/slot-write.sh cwm-adb.img                                   # put the us
 
 `slot-test.sh` checks the watch, writes the slot, reboots into it, collects the kernel version, log,
 mounts and memory into `$ACTV_PRIVATE/slot-tests/`, and reboots back. Given a number of seconds,
-it first watches the image that long, with a snapshot every 10 s: processes, memory, kernel log
-and the raw Android log buffers, which `scripts/logger-v1.py` decodes and merges. A crash or a
-restart during the watch thus leaves its last traces on the host. The slot is told from the stock
+it first watches the image that long, with a snapshot every 10 s: processes, memory, kernel log,
+the raw Android log buffers, which `scripts/logger-v1.py` decodes and merges, and the
+framebuffer, which `scripts/fb2png.py` turns into one picture of all snapshots (`screen.png`).
+A crash or a restart during the watch thus leaves its last traces on the host. The slot is told from the stock
 firmware by the kernel command line (only images for the slot name `p1(mbmloader)`), and a restart
 by the boot id. Measured on 2026-12-03: adb answers about 30 s after `adb reboot recovery`, the
 stock firmware is back about 100 s after the start. Results: [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md).
@@ -84,8 +85,8 @@ If the watch does not come back within six minutes, in this order:
 
 Known so far: a panic and an emergency restart in the slot both lead to the stock firmware, as
 every clean reboot does. Only a restart into recovery starts the slot again, and kernels built
-here turn that into a plain restart (`actv_clear_fota`, kernel patch 0002). Step 2 relies on
-community reports and has never been needed on this unit.
+here turn that into a plain restart (`actv_clear_fota`, kernel patch 0002; measured with a 4.4W
+system in the slot). Step 2 relies on community reports and has never been needed on this unit.
 
 ## Writing and restoring
 
