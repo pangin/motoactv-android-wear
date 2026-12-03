@@ -1,0 +1,12 @@
+# Key layout for the MOTOACTV's keypad (kernel input device "sholes-keypad") under Android 4.4.
+# The codes are the ones the keypad can send (getevent -p on the stock firmware), with the
+# meanings of the stock firmware's own layout (G2-keypad.kl) in Android 4.4's names. Without
+# this file Android 4.4 uses Generic.kl. The slot's board file copies it to
+# /data/system/devices/keylayout/.
+
+key 114   VOLUME_DOWN
+key 115   VOLUME_UP
+key 158   BACK
+key 387   MENU
+# FITNESS in the stock layout, a key Android 4.4 does not have. Here: back to the watch face.
+key 220   HOME

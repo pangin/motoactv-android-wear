@@ -4,11 +4,11 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 
 > **Status: rung 1, steps 1c and 1d.** Android Wear 4.4W (KGW42N, the Moto 360's first release)
 > starts completely on the MOTOACTV from the recovery slot: a kernel built here from Motorola's
-> source, with two patches, runs the donor's system image, a file on the media partition, up to
+> source, with three patches, runs the donor's system image, a file on the media partition, up to
 > the Wear setup screen, which SurfaceFlinger draws in software and the watch's panel shows.
-> Touch does not work yet: Android refuses the touch screen, because Motorola's kernel numbers one
-> of the input ioctls differently. A third kernel patch and an input device configuration are
-> ready to be tried. The stock firmware stays untouched.
+> Touches reach Android, but none ends yet: the touch driver reports a lifted finger the way
+> Android 2.x expected. A fourth kernel patch for that, and key layouts for the buttons, are ready
+> to be tried. The stock firmware stays untouched.
 > Progress: [`rungs/`](rungs/).
 
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
@@ -36,7 +36,7 @@ Moto 360 hardware (kernel, boot image, hardware abstraction layers, device confi
 | Rung | Release | Android | Build | Donor image | Status |
 |---|---|---|---|---|---|
 | 0 | stock | 2.3.4 | — | — | **nearly done**: backup, measurements, stock kernel rebuilt from source |
-| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: Wear starts completely, to its setup screen, drawn in software and shown on the panel; touch is refused, a fix is prepared |
+| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: Wear starts completely, to its setup screen, drawn in software and shown on the panel; touches reach Android but never end, a fix is prepared |
 | 2 | 4.4W.1 | 〃 | `KGW42R` | factory image | |
 | 3 | 4.4W.2 | 〃 | `KNX01S` | incremental OTA on `KGW42R` | |
 | 4 | 5.0.1 | 5.0, API 21 | `LWX48T` | incremental OTA on `KNX01S` | |

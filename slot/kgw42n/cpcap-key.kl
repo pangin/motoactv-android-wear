@@ -1,0 +1,9 @@
+# Key layout for the keys behind the MOTOACTV's power management chip (kernel input device
+# "cpcap-key") under Android 4.4, the power button among them. Codes and meanings as in the
+# stock firmware's cpcap-key.kl. With Generic.kl, which Android 4.4 uses otherwise, the power
+# button (107, KEY_END) is MOVE_END. The slot's board file copies this file to
+# /data/system/devices/keylayout/.
+
+key 107   POWER             WAKE
+key 226   HEADSETHOOK       WAKE
+key 247   HOME

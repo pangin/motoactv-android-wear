@@ -251,6 +251,16 @@ echo "seconds with pages for the panel (dsi_fps): $(cat "$OUT"/live/*-dmesg.txt 
 if [ -s "$OUT/input.txt" ]; then
   echo "touch screen: $(grep -c SYN_REPORT "$OUT/touch.txt" 2>/dev/null || echo 0) reports from the driver; Android: $(
     grep -E 'ConfigurationFile: .|DeviceType:|^ +[XY]: (min=|unknown)' "$OUT/input.txt" | sed 's/^ *//' | tr '\n' ' ')"
+  # How the driver reports a lift: as a frame without the contact (what Android 4 expects), or
+  # as the contact with ABS_MT_TOUCH_MAJOR 0 (Motorola's driver without kernel patch 0004).
+  [ -s "$OUT/touch.txt" ] && echo "lifts: $(awk '
+    $4 ~ /^ABS_MT_/ { a = 1 }
+    $4 == "ABS_MT_TOUCH_MAJOR" && $5 == "00000000" { z++ }
+    $4 == "SYN_MT_REPORT" { if (!a) e++; a = 0 }
+    END { printf "%d empty frames, %d contacts with TOUCH_MAJOR 0", e, z }' "$OUT/touch.txt")"
+  echo "key layouts: $(awk '
+    /^    -?[0-9]+: / { sub(/^ +-?[0-9]+: /, ""); sub(/ \(aka .*/, ""); name = $0 }
+    /KeyLayoutFile: ./ { sub(/.*KeyLayoutFile: /, ""); printf "%s%s %s", (n++ ? ", " : ""), name, $0 }' "$OUT/input.txt")"
 fi
 
 # ── 6. home ─────────────────────────────────────────────────────────────────

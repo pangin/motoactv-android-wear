@@ -1,0 +1,7 @@
+# Key layout for the keys of a wired headset (kernel input device "hs-key") under Android 4.4,
+# as in the stock firmware's hs-key.kl. The slot's board file copies it to
+# /data/system/devices/keylayout/.
+
+key 114   VOLUME_DOWN       WAKE
+key 115   VOLUME_UP         WAKE
+key 200   MEDIA_PLAY_PAUSE  WAKE

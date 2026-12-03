@@ -1,0 +1,49 @@
+From: motoactv-android-wear
+Subject: [PATCH] cyttsp3: leave lifted contacts out
+
+Motorola's cyttsp3 driver reports the lift of a finger by sending its track once more, at its
+last position, with ABS_MT_TOUCH_MAJOR 0. Android 2.x dropped such a contact. Android 4.x
+does not: its multi-touch mapper (protocol A) counts every contact a frame lists as a finger
+on the screen. Under Android Wear 4.4W on the MOTOACTV no touch ever ended: a tap never
+became a click, and the next touch moved the same pointer from where the last one had
+stopped, so lists jumped back by that distance.
+
+A lifted track is now left out of its frame. A frame that is left without contacts gets the
+SYN_MT_REPORT that protocol A needs for an empty frame; the input core drops a SYN_REPORT
+that follows another one without events in between. Android 2.x and 4.x both read the
+missing contact as a lift.
+
+--- a/drivers/input/touchscreen/cyttsp3_core.c
++++ b/drivers/input/touchscreen/cyttsp3_core.c
+@@ -946,6 +946,13 @@
+ 			snd_trk[id].abs[CY_ABS_ID_OST]);
+ 	}
+ 
++	/*
++	 * motoactv-android-wear: a frame without contacts (every finger
++	 * lifted) still needs its SYN_MT_REPORT, or the input core drops
++	 * the SYN_REPORT and the lift never reaches userspace.
++	 */
++	if (!cnt)
++		input_mt_sync(ts->input);
+ 	input_sync(ts->input);
+ 	cyttsp_dbg(ts, CY_DBG_LVL_1, "%s:\n", __func__);
+ 
+@@ -1000,10 +1007,14 @@
+ 
+ 	for (id = 0; id < act_cnt; id++)
+ 		snd_trk[id] = tmp_trk[id];
+-	for (id = 0; id < up_cnt; id++)
+-		snd_trk[id + act_cnt] = up_trk[id];
++	/*
++	 * motoactv-android-wear: lifted tracks used to follow here, with
++	 * ABS_MT_TOUCH_MAJOR 0, which Android 2.x took for a lift and
++	 * Android 4.x takes for a finger still down. Leave them out: a
++	 * contact missing from the frame is a lift for both.
++	 */
+ 	if (up_cnt)
+-		cyttsp_send_trks(ts, snd_trk, act_cnt + up_cnt);
++		cyttsp_send_trks(ts, snd_trk, act_cnt);
+ 
+ 	cyttsp_dbg(ts, CY_DBG_LVL_2, "%s: ac=%d\n", __func__, act_cnt);
+ 

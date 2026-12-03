@@ -34,14 +34,22 @@ on fs
 
 on post-fs-data
     mkdir /data/media 0770 media_rw media_rw
-    # The touch screen's input device configuration (see /cyttsp3-i2c.idc). Android reads such
-    # files from /system/usr/idc and from here, so the system image stays the donor's. Android
-    # 4.4 leaves /data/system to the package manager, which keeps these owner and mode.
+    # The input devices' files: the touch screen's configuration (/cyttsp3-i2c.idc) and the
+    # buttons' key layouts (/*.kl). Android reads such files from /system/usr/{idc,keylayout}
+    # and then from here, so the system image stays the donor's. Android 4.4 leaves
+    # /data/system to the package manager, which keeps these owner and mode.
     mkdir /data/system 0775 system system
     mkdir /data/system/devices 0755 system system
     mkdir /data/system/devices/idc 0755 system system
+    mkdir /data/system/devices/keylayout 0755 system system
     copy /cyttsp3-i2c.idc /data/system/devices/idc/cyttsp3-i2c.idc
+    copy /cpcap-key.kl /data/system/devices/keylayout/cpcap-key.kl
+    copy /sholes-keypad.kl /data/system/devices/keylayout/sholes-keypad.kl
+    copy /hs-key.kl /data/system/devices/keylayout/hs-key.kl
     chmod 0644 /data/system/devices/idc/cyttsp3-i2c.idc
+    chmod 0644 /data/system/devices/keylayout/cpcap-key.kl
+    chmod 0644 /data/system/devices/keylayout/sholes-keypad.kl
+    chmod 0644 /data/system/devices/keylayout/hs-key.kl
 
 on boot
     start adbd
