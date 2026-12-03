@@ -1,0 +1,36 @@
+From: motoactv-android-wear
+Subject: [PATCH] evdev: answer EVIOCGABS in both numberings
+
+Motorola's kernel raises ABS_MAX from 0x3f to 0x7f, and with it moves EVIOCGABS(abs) from
+_IOR('E', 0x40 + abs, ...) to _IOR('E', 0x80 + abs, ...). Userspace built against the mainline
+header asks with the old numbers, gets EINVAL, and cannot read the range of any axis. Android
+4.4's EventHub then declares the touch screen inoperable ("Touch device 'cyttsp3-i2c' did not
+report support for X or Y axis!  The device will be inoperable."): the watch ignores every touch.
+
+Read requests 0x40 to 0x7f are otherwise unused in this kernel, so both numberings can be
+answered: 0x80 + abs for Motorola's own userspace, 0x40 + abs (abs below 0x40) for everything
+built against the mainline header. EVIOCSABS stays as it is; Android does not use it.
+
+--- a/drivers/input/evdev.c
++++ b/drivers/input/evdev.c
+@@ -666,9 +666,17 @@
+ 			if (_IOC_NR(cmd) == _IOC_NR(EVIOCGUNIQ(0)))
+ 				return str_to_user(dev->uniq, _IOC_SIZE(cmd), p);
+ 
+-			if ((_IOC_NR(cmd) & ~ABS_MAX) == _IOC_NR(EVIOCGABS(0))) {
+-
+-				t = _IOC_NR(cmd) & ABS_MAX;
++			/*
++			 * motoactv-android-wear: Motorola moved EVIOCGABS to 0x80 + abs
++			 * when it raised ABS_MAX to 0x7f. Userspace built against the
++			 * mainline header, Android 4.4's among it, asks with 0x40 + abs
++			 * (abs below 0x40), numbers otherwise unused here: answer both.
++			 */
++			if ((_IOC_NR(cmd) & ~ABS_MAX) == _IOC_NR(EVIOCGABS(0)) ||
++			    (_IOC_NR(cmd) & ~0x3f) == 0x40) {
++
++				t = (_IOC_NR(cmd) & 0x80) ? _IOC_NR(cmd) & ABS_MAX
++							  : _IOC_NR(cmd) & 0x3f;
+ 
+ 				abs.value = dev->abs[t];
+ 				abs.minimum = dev->absmin[t];

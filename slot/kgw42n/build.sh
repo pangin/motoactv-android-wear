@@ -13,7 +13,8 @@
 #   - init.rc loses every "critical" flag and the flash_recovery service. A critical service that
 #     crashes four times makes init reboot into recovery, which on this watch is the slot itself:
 #     a loop that never reaches the stock firmware, so never charges;
-#   - default.prop, init.mapphone_umts.rc and /sbin/slotguard come from this directory.
+#   - default.prop, init.mapphone_umts.rc, the touch screen's cyttsp3-i2c.idc (copied to /data
+#     at boot by the board file) and /sbin/slotguard come from this directory.
 # The command line gets androidboot.hardware=mapphone_umts so that init reads our board file,
 # user_debug=31 so that a process killed by a fault leaves its registers in the kernel log, and
 # actv_clear_fota (kernel patch 0002) so that no way out of the slot, a restart into recovery
@@ -23,14 +24,14 @@
 
 . "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/common.sh"
 
-[ $# -eq 5 ] || { sed -n '2,21p' "${BASH_SOURCE[0]}"; exit 1; }
+[ $# -eq 5 ] || { sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 1; }
 HDR="$1"; DONOR="$2"; KERNEL="$3"; GUARD="$4"; OUT="$5"
 HERE="$ACTV_ROOT/slot/kgw42n"
 BOOTIMG="$ACTV_ROOT/scripts/bootimg.py"
 PY="${PYTHON:-python3}"; command -v "$PY" >/dev/null 2>&1 || PY=python
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-for f in init.mapphone_umts.rc default.prop; do
+for f in init.mapphone_umts.rc default.prop cyttsp3-i2c.idc; do
   grep -q $'\r' "$HERE/$f" && die "$HERE/$f has CRLF line endings"
 done
 [ "$(head -c 4 "$GUARD" | od -An -c | tr -d ' ')" = '177ELF' ] || die "$GUARD is not an ELF executable"
@@ -60,6 +61,7 @@ done
 args+=(--put "init.rc=$(hostpath "$TMP/init.rc")"
        --put "default.prop=$(hostpath "$HERE/default.prop")"
        --put "init.mapphone_umts.rc=$(hostpath "$HERE/init.mapphone_umts.rc")"
+       --put "cyttsp3-i2c.idc=$(hostpath "$HERE/cyttsp3-i2c.idc")"
        --put "sbin/slotguard=$(hostpath "$GUARD")"
        --mode init.mapphone_umts.rc=750 --mode sbin/slotguard=750)
 

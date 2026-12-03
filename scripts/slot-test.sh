@@ -18,7 +18,9 @@
 #      A restart during the watch is told by the boot id, and where the watch went afterwards
 #      is recorded.
 #   5. collect: kernel version and command line, boot info, kernel log, mounts, memory, display,
-#      the wake locks held at that moment
+#      the wake locks held at that moment; on Android 4.4 also the input devices as the kernel
+#      describes them and as Android took them, and what the touch screen reported during the
+#      run (recorded by the image itself, slot/kgw42n)
 #   6. way home: "reboot" (default) or "recovery". From the slot, a kernel started with
 #      actv_clear_fota (kernel patch 0002) turns adb reboot recovery into a plain restart, so the
 #      stock firmware has to answer either way. If the slot answers instead, a plain adb reboot
@@ -31,7 +33,7 @@
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-[ $# -ge 1 ] || { sed -n '2,29p' "${BASH_SOURCE[0]}"; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,32p' "${BASH_SOURCE[0]}"; exit 1; }
 IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"; WAY="${4:-reboot}"
 EVERY="${ACTV_SNAP_EVERY:-10}"
 FB_W=220; FB_H=176      # the MOTOACTV's panel
@@ -166,8 +168,10 @@ ok "$(el) the slot answers over adb ($(ash getprop ro.product.device), $(ash id 
 RESULT=slot-ok
 # A debug switch of this kernel's DSI driver: while it is on, the kernel logs "fps * 100: <n>"
 # for every second in which pages were handed to the panel driver (calls, sent or not; the
-# panel's update mode in the snapshots tells whether they could be sent).
+# panel's update mode in the snapshots tells whether they could be sent). Only root can set it:
+# where adbd runs as shell, as in kgw42n, the image's board file has to.
 ash 'echo 1 > /sys/module/omapdss/parameters/dsi_fps' >/dev/null 2>&1
+log "frame counter (dsi_fps): $(ash 'cat /sys/module/omapdss/parameters/dsi_fps')"
 
 # ── 4. watch ────────────────────────────────────────────────────────────────
 if [ "$OBSERVE" -gt 0 ]; then
@@ -224,6 +228,13 @@ if [ "$(ash getprop ro.build.version.sdk)" -le 10 ] 2>/dev/null; then
   ash 'killall logcat 2>/dev/null; busybox killall logcat 2>/dev/null' >/dev/null
 else
   mkdir -p "$OUT/live"; snap last; decode_logs
+  # Input devices: what the kernel reports (axes and their ranges), and what Android made of
+  # them (device type, configuration file, the touch screen's raw axes).
+  ash 'getevent -lp'  > "$OUT/input-devices.txt" 2>&1
+  ash 'dumpsys input' > "$OUT/input.txt" 2>&1
+  # Everything the touch screen reported during the run, recorded by the image (kgw42n's board
+  # file). getevent buffers its output: the last few kB can be missing.
+  adb_ pull /tmp/touch.txt "$(hostpath "$OUT/touch.txt")" </dev/null >/dev/null 2>&1
 fi
 sheet
 echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
@@ -237,6 +248,10 @@ grep -E 'MemTotal|MemFree' "$OUT/meminfo.txt"
 echo "kernel log: $(wc -l < "$OUT/dmesg.txt") lines, errors/oops: $(grep -c -i -E 'oops|bug:|panic|error' "$OUT/dmesg.txt")"
 echo "seconds with pages for the panel (dsi_fps): $(cat "$OUT"/live/*-dmesg.txt "$OUT/dmesg.txt" 2>/dev/null |
   grep -o '\[ *[0-9]*\.[0-9]*] fps \* 100: [0-9]*' | sort -u | wc -l), panel now: $(grep '^panel' "$OUT/display.txt")"
+if [ -s "$OUT/input.txt" ]; then
+  echo "touch screen: $(grep -c SYN_REPORT "$OUT/touch.txt" 2>/dev/null || echo 0) reports from the driver; Android: $(
+    grep -E 'ConfigurationFile: .|DeviceType:|^ +[XY]: (min=|unknown)' "$OUT/input.txt" | sed 's/^ *//' | tr '\n' ' ')"
+fi
 
 # ── 6. home ─────────────────────────────────────────────────────────────────
 B="$(boot_id)"

@@ -1,4 +1,4 @@
-# MOTOACTV board file for the KGW42N image in the recovery slot (rung 1, step 1b).
+# MOTOACTV board file for the KGW42N image in the recovery slot (rung 1).
 # Read by the donor's init as /init.${ro.hardware}.rc; the kernel command line sets
 # androidboot.hardware=mapphone_umts.
 #
@@ -34,13 +34,32 @@ on fs
 
 on post-fs-data
     mkdir /data/media 0770 media_rw media_rw
+    # The touch screen's input device configuration (see /cyttsp3-i2c.idc). Android reads such
+    # files from /system/usr/idc and from here, so the system image stays the donor's. Android
+    # 4.4 leaves /data/system to the package manager, which keeps these owner and mode.
+    mkdir /data/system 0775 system system
+    mkdir /data/system/devices 0755 system system
+    mkdir /data/system/devices/idc 0755 system system
+    copy /cyttsp3-i2c.idc /data/system/devices/idc/cyttsp3-i2c.idc
+    chmod 0644 /data/system/devices/idc/cyttsp3-i2c.idc
 
 on boot
     start adbd
+    # A debug switch of the kernel's DSI driver: the kernel log gets "fps * 100: <n>" for every
+    # second in which frames were handed to the panel. adb is not root here, so init sets it.
+    write /sys/module/omapdss/parameters/dsi_fps 1
 
 # The FUSE daemon behind /mnt/shell/emulated, as on the Moto 360 (1023 is media_rw).
 service sdcard /system/bin/sdcard -u 1023 -g 1023 -l /data/media /mnt/shell/emulated
     class main
+
+# For the tests: everything the touch screen's driver reports, with the kernel's timestamps,
+# whether Android accepts the device or not. scripts/slot-test.sh collects /tmp/touch.txt.
+service touchlog /system/bin/sh -c "for e in /sys/class/input/event*; do case $(cat $e/device/name) in cyttsp3-i2c) exec getevent -lt /dev/input/${e##*/} > /tmp/touch.txt 2>&1;; esac; done"
+    class main
+    user shell
+    group input
+    oneshot
 
 # USB mode for adb, and the way home: restart into the stock firmware after 7 minutes unless
 # /tmp/stay exists (see slot/slotguard). Independent of /system.
