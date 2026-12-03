@@ -24,3 +24,9 @@ ro.kernel.qemu=0
 # dp. The stock firmware runs its own interface at 120. A ro. property keeps the first value it
 # is given, and init reads this file before /system/build.prop.
 ro.sf.lcd_density=160
+#
+# The name the watch shows (the setup screen prints it) and gives itself on Bluetooth:
+# Build.MODEL, otherwise the donor's "Moto 360". Only the model changes. ro.product.device and
+# ro.product.board stay the donor's "minnow": Android finds the donor's hardware modules by that
+# name (lights.minnow.so drives this watch's backlight).
+ro.product.model=MOTOACTV

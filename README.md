@@ -6,10 +6,9 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 > starts completely on the MOTOACTV from the recovery slot: a kernel built here from Motorola's
 > source, with four patches, runs the donor's system image, a file on the media partition, up to
 > the Wear setup screen, which SurfaceFlinger draws in software and the watch's panel shows.
-> Scrolling, tapping, the power button and the volume keys work. Next: the backlight, which
-> stayed lit while Android slept, and screens laid out for the Moto 360's round panel, which
-> were cut at the edges; fixes for both are ready to be tried. The stock firmware stays
-> untouched.
+> Its screens fit the panel, touch and all five buttons work, and Android switches the
+> backlight. Next on this rung: persistent data, Bluetooth, sensors, charging. The stock
+> firmware stays untouched.
 > Progress: [`rungs/`](rungs/).
 
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
@@ -37,7 +36,7 @@ Moto 360 hardware (kernel, boot image, hardware abstraction layers, device confi
 | Rung | Release | Android | Build | Donor image | Status |
 |---|---|---|---|---|---|
 | 0 | stock | 2.3.4 | — | — | **nearly done**: backup, measurements, stock kernel rebuilt from source |
-| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: Wear starts completely, to its setup screen, drawn in software and shown on the panel; touch and buttons work; backlight and screen layout fixes prepared |
+| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: Wear starts completely, to its setup screen, drawn in software, laid out for and shown on the panel; touch, buttons and backlight work |
 | 2 | 4.4W.1 | 〃 | `KGW42R` | factory image | |
 | 3 | 4.4W.2 | 〃 | `KNX01S` | incremental OTA on `KGW42R` | |
 | 4 | 5.0.1 | 5.0, API 21 | `LWX48T` | incremental OTA on `KNX01S` | |
