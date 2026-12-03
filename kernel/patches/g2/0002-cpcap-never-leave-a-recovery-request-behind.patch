@@ -1,5 +1,5 @@
 From: motoactv-android-wear
-Subject: [PATCH] cpcap: optionally clear the recovery request at boot
+Subject: [PATCH] cpcap: optionally never leave a recovery request behind
 
 The MOTOACTV bootloader starts the recovery partition while CPCAP_BIT_FOTA_MODE is set in
 VAL1. "reboot recovery" sets it in cpcap_reboot(), and every other reboot through the reboot
@@ -7,21 +7,25 @@ notifiers clears it. A reset that bypasses the notifiers (watchdog, emergency re
 set, so the bootloader starts the recovery partition again.
 
 Images of motoactv-android-wear run from the recovery partition. If one of them resets that
-way, the watch would keep restarting it, possibly in a loop that never reaches the stock
+way, or asks for "reboot recovery" itself (Android's init does when a critical service keeps
+crashing), the watch would start it again, possibly in a loop that never reaches the stock
 firmware, which is the only thing that charges the battery.
 
-With "actv_clear_fota" on the kernel command line the bit is cleared once the CPCAP is up,
-with the same register write cpcap_reboot() uses. Without the option nothing changes.
+With "actv_clear_fota" on the kernel command line
+ - the bit is cleared once the CPCAP is up, with the same register write cpcap_reboot() uses;
+ - a restart asked for "recovery" or "bootloader" becomes a plain restart.
+From the recovery partition every way out then leads to the stock firmware. Without the option
+nothing changes.
 
 --- a/drivers/mfd/cpcap-core.c
 +++ b/drivers/mfd/cpcap-core.c
-@@ -37,6 +37,25 @@
+@@ -37,6 +37,27 @@
  static int ioctl(struct inode *inode,
  		 struct file *file, unsigned int cmd, unsigned long arg);
  static int __devinit cpcap_probe(struct spi_device *spi);
 +
 +/*
-+ * actv_clear_fota (motoactv-android-wear): clear the recovery request at boot.
++ * actv_clear_fota (motoactv-android-wear): never leave a recovery request behind.
 + *
 + * The bootloader starts the recovery partition for as long as CPCAP_BIT_FOTA_MODE is set in
 + * VAL1, and only cpcap_reboot() clears it, on a reboot that goes through the reboot notifiers.
@@ -29,7 +33,9 @@ with the same register write cpcap_reboot() uses. Without the option nothing cha
 + * emergency restart) would therefore be started again, possibly in a loop that never reaches
 + * the stock firmware and never charges. With this option the bit is cleared once the CPCAP is
 + * up, exactly as cpcap_reboot() clears it, so that any such reset lands in the stock firmware.
-+ * "reboot recovery" still sets the bit again.
++ * A restart asked for "recovery" or "bootloader" becomes a plain one as well: from the
++ * recovery partition every way out leads to the stock firmware, and only the stock
++ * firmware's "reboot recovery" starts the recovery partition.
 + */
 +static int actv_clear_fota;
 +static int __init actv_clear_fota_setup(char *str)
@@ -41,7 +47,22 @@ with the same register write cpcap_reboot() uses. Without the option nothing cha
  static int __devexit cpcap_remove(struct spi_device *spi);
  
  const static struct file_operations cpcap_fops = {
-@@ -437,6 +456,13 @@
+@@ -129,6 +150,14 @@
+ 	}
+ 
+ 	if (code == SYS_RESTART) {
++		if (actv_clear_fota && mode != NULL &&
++		    (!strncmp("recovery", mode, 9) ||
++		     !strncmp("bootloader", mode, 11))) {
++			dev_info(&(misc_cpcap->spi->dev),
++				 "actv_clear_fota: %s restart made a plain one\n",
++				 mode);
++			mode = NULL;
++		}
+ 		if (mode != NULL && !strncmp("outofcharge", mode, 12)) {
+ 			/* Set the outofcharge bit in the cpcap */
+ 			ret = cpcap_regacc_write(misc_cpcap, CPCAP_REG_VAL1,
+@@ -437,6 +466,13 @@
  
  	register_reboot_notifier(&cpcap_reboot_notifier);
  

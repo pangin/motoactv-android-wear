@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""logger-v1.py - print a raw dump of an Android log buffer in the old (v1) kernel format.
+"""logger-v1.py - print raw dumps of an Android log buffer in the old (v1) kernel format.
 
-  logger-v1.py <dump> [--events]
+  logger-v1.py [--events] <dump> [<dump> ...]
 
 Android 4.4's logcat cannot read the 2.6.32 kernel's log buffers ("read: unexpected length"):
 it expects the v2 entry header, which this kernel's logger driver does not provide. The buffers
 can still be dumped raw on the watch, one entry per read(), for example
-    dd if=/dev/log/main of=/data/local/tmp/main.bin bs=8192 &   (then kill it after a second)
+    dd if=/dev/log/main of=/tmp/main.bin bs=8192 &   (then kill it after a second)
 and read here. Output is close to `logcat -v threadtime`.
+
+A dump holds what the ring buffer held at that moment. Several dumps of the same buffer, taken
+one after another (scripts/slot-test.sh does that while it watches an image), are merged: every
+entry is printed once, in time order, so the output reaches back further than any one dump.
 
 v1 entry: u16 payload length, u16 padding, s32 pid, s32 tid, s32 sec, s32 nsec, payload.
 Text buffers carry: priority byte, tag, NUL, message, NUL. The events buffer carries a binary
@@ -28,20 +32,32 @@ def entries(data):
         payload = data[off + 20:off + 20 + length]
         if len(payload) < length:
             break
-        yield pid, tid, sec, nsec, payload
+        yield sec, nsec, pid, tid, payload
         off += 20 + length
 
 
 def main():
-    if len(sys.argv) < 2:
+    args = sys.argv[1:]
+    events = "--events" in args
+    files = [a for a in args if a != "--events"]
+    if not files:
         sys.exit(__doc__)
-    with open(sys.argv[1], "rb") as f:
-        data = f.read()
-    events = "--events" in sys.argv
+
+    seen = set()
+    merged = []
+    for path in files:
+        with open(path, "rb") as f:
+            data = f.read()
+        for entry in entries(data):
+            if entry not in seen:
+                seen.add(entry)
+                merged.append(entry)
+    merged.sort(key=lambda e: (e[0], e[1]))   # stable: equal times keep the order read
+
     out = sys.stdout
     if hasattr(out, "reconfigure"):
         out.reconfigure(encoding="utf-8", errors="replace", newline="\n")
-    for pid, tid, sec, nsec, payload in entries(data):
+    for sec, nsec, pid, tid, payload in merged:
         stamp = time.strftime("%m-%d %H:%M:%S", time.gmtime(sec)) + ".%03d" % (nsec // 1000000)
         if events:
             tag = struct.unpack_from("<I", payload, 0)[0] if len(payload) >= 4 else -1

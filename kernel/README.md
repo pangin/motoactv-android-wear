@@ -57,14 +57,14 @@ SourceForge by hand.
 | Patch | Why |
 |---|---|
 | [`0001-ARM-use-the-CP15-thread-register.patch`](patches/g2/0001-ARM-use-the-CP15-thread-register.patch) | Motorola changed the default of `HAS_TLS_REG` to "n". Android 4.x's C library reads the thread register directly and every process died in start-up (`init` 1 ms after the kernel started it). |
-| [`0002-cpcap-clear-the-recovery-request-at-boot.patch`](patches/g2/0002-cpcap-clear-the-recovery-request-at-boot.patch) | With `actv_clear_fota` on the command line, the recovery request is cleared once the CPCAP is up, so that a reset that skips the reboot notifiers cannot restart the slot in a loop. |
+| [`0002-cpcap-never-leave-a-recovery-request-behind.patch`](patches/g2/0002-cpcap-never-leave-a-recovery-request-behind.patch) | With `actv_clear_fota` on the command line, the recovery request is cleared once the CPCAP is up, and a restart into recovery or into the bootloader becomes a plain restart. Every way out of the slot then leads to the stock firmware; without the option the driver behaves as Motorola's. |
 
 ## Status
 
 | Variant | Configuration | zImage | Release string | On the watch |
 |---|---|---|---|---|
 | `stock` | `mapphone_defconfig`, tree `g2-merged` | 2,792,112 B | `2.6.32.9` | boots from the recovery slot (2026-12-03) |
-| `wear-4.4` | plus [`configs/wear-4.4.fragment`](configs/wear-4.4.fragment): ext4, FUSE, `/proc/config.gz`, `DEBUG_USER`; tree `g2-wear` | 2,952,464 B | `2.6.32.9-g14d91d3`, as the stock kernel, so that the stock modules load | runs the Android 4.4W userspace from the slot; the build with patch 0002 not yet booted |
+| `wear-4.4` | plus [`configs/wear-4.4.fragment`](configs/wear-4.4.fragment): ext4, FUSE, `/proc/config.gz`, `DEBUG_USER`; tree `g2-wear` | 2,952,736 B | `2.6.32.9-g14d91d3`, as the stock kernel, so that the stock modules load | runs the Android 4.4W userspace from the slot; the first half of patch 0002 measured in the probe, the build with both halves not booted yet |
 
 Each variant builds in about five minutes on an idle machine, with 0 errors. Compared with the
 kernel on the watch (`scripts/symdiff.py` against `/proc/kallsyms`), the `stock` variant has

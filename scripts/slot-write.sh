@@ -24,6 +24,10 @@ STAGE=/dev/.actv-slot-image             # /dev is a tmpfs: RAM only
 
 [ -f "$IMG" ] || die "no such file: $IMG"
 [ "$(head -c 8 "$IMG")" = "ANDROID!" ] || die "$IMG is not an Android boot image"
+# The header's command line (bytes 64 to 575) must name p1(mbmloader), as ClockworkMod's does: it
+# is how the scripts tell the slot from the stock firmware (running() in lib/common.sh).
+head -c 576 "$IMG" | tail -c 512 | grep -a -q -F "$SLOT_MARK" \
+  || die "$IMG has no '$SLOT_MARK' in its command line: the scripts could not tell it from the stock firmware"
 SIZE="$(wc -c < "$IMG" | tr -d ' ')"
 [ "$SIZE" -le "$LIMIT" ] || die "$IMG is $SIZE bytes, over the limit of $LIMIT (ACTV_SLOT_LIMIT)"
 

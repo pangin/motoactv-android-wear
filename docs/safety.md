@@ -85,8 +85,8 @@ watch switched off. Nothing in this project may put that at risk.
 | Writing the slot from the stock firmware | `dd` as root, read back identical; the write does not disturb the running system |
 | Charging while the slot runs | not managed (battery status `Unknown`) |
 | A kernel panic in the slot | the kernel saves its console to `kpanic` and restarts after 1 s (`CONFIG_PANIC_TIMEOUT=1`); the bootloader then starts the stock firmware (`boot_mode=kpanic`), which copies the log to `/data/dontpanic/` |
-| An Android 4.4 `init` in the slot | reboots into recovery, that is into the slot again, when a `critical` service keeps crashing: images built here must not mark any service `critical` |
-| A reset in the slot that skips the reboot notifiers | may start the slot again: the recovery request (a bit in the power management chip) stays set. Images that may crash should run with `actv_clear_fota` (kernel patch 0002, not yet verified on the watch) |
+| `reboot recovery` from the slot | starts the slot again: the request is a bit in the power management chip, and the kernel's reboot handler sets it anew. Android 4.4's `init` asks for it when a `critical` service keeps crashing, so images built here mark no service `critical`, and their kernels run with `actv_clear_fota` (kernel patch 0002), which makes such a restart a plain one (not yet measured) |
+| An emergency restart in the slot (SysRq `b`, no reboot notifiers) | the bootloader starts the stock firmware, power-up reason `0x00020000`, with or without `actv_clear_fota` |
 | `slotguard` | restarted a 4.4W system in the slot into the stock firmware after its timeout (measured) |
 | Recovery request block in `misc` | empty (`0xFF`) in normal operation |
 | Reading a partition through `adb pull /dev/block/…` | works as root, 2.5 to 4.5 MB/s |

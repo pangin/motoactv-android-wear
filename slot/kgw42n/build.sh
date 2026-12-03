@@ -16,8 +16,8 @@
 #   - default.prop, init.mapphone_umts.rc and /sbin/slotguard come from this directory.
 # The command line gets androidboot.hardware=mapphone_umts so that init reads our board file,
 # user_debug=31 so that a process killed by a fault leaves its registers in the kernel log, and
-# actv_clear_fota (kernel patch 0002) so that a reset without a clean reboot cannot start the
-# slot again.
+# actv_clear_fota (kernel patch 0002) so that no way out of the slot, a restart into recovery
+# included, leads back into it.
 #
 # Nothing is written to the watch.
 

@@ -65,21 +65,27 @@ scripts/slot-write.sh cwm-adb.img                                   # put the us
 ```
 
 `slot-test.sh` checks the watch, writes the slot, reboots into it, collects the kernel version, log,
-mounts and memory into `$ACTV_PRIVATE/slot-tests/`, and reboots back. It tells the slot from the
-stock firmware by the kernel command line (`p1(mbmloader)` only appears in images built here).
-Measured on 2026-12-03: adb answers 47 s after `adb reboot recovery`, the stock firmware is back
-about 100 s after the start. Results: [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md).
+mounts and memory into `$ACTV_PRIVATE/slot-tests/`, and reboots back. Given a number of seconds,
+it first watches the image that long, with a snapshot every 10 s: processes, memory, kernel log
+and the raw Android log buffers, which `scripts/logger-v1.py` decodes and merges. A crash or a
+restart during the watch thus leaves its last traces on the host. The slot is told from the stock
+firmware by the kernel command line (only images for the slot name `p1(mbmloader)`), and a restart
+by the boot id. Measured on 2026-12-03: adb answers about 30 s after `adb reboot recovery`, the
+stock firmware is back about 100 s after the start. Results: [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md).
+
+`slot-reset-test.sh` measures where an emergency restart in the slot leads: to the stock firmware.
 
 If the watch does not come back within six minutes, in this order:
 
 1. Hold START + POWER for about 7 s (hard power-off), then power on normally.
-2. If it boots into the slot again and hangs again, the recovery request is sticky on this
-   bootloader. Enter fastboot (watch off and unplugged, VOLUME DOWN + POWER for about 7 s, then
-   plug in) and write the saved image back: `fastboot flash recovery <saved image>`, then
-   `fastboot reboot`. Never `fastboot reboot-bootloader`.
+2. If it boots into the slot again and hangs again, enter fastboot (watch off and unplugged,
+   VOLUME DOWN + POWER for about 7 s, then plug in) and write the saved image back:
+   `fastboot flash recovery <saved image>`, then `fastboot reboot`. Never `fastboot reboot-bootloader`.
 
-Step 2 relies on community reports and has not been needed on this unit yet. Which of the two
-cases applies is exactly what the first failed kernel test will measure.
+Known so far: a panic and an emergency restart in the slot both lead to the stock firmware, as
+every clean reboot does. Only a restart into recovery starts the slot again, and kernels built
+here turn that into a plain restart (`actv_clear_fota`, kernel patch 0002). Step 2 relies on
+community reports and has never been needed on this unit.
 
 ## Writing and restoring
 

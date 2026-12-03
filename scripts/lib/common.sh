@@ -51,10 +51,48 @@ need_device() {
   esac
 }
 
-# The stock firmware, as opposed to an image running from the recovery slot. ro.hardware does not
-# tell them apart (images built here set it to the same value); the product name does.
-is_stock() { [ "$(ash getprop ro.product.device)" = G2 ]; }
-need_stock() { is_stock || die "run this from the stock firmware (ro.product.device is not G2)"; }
+# What runs on the watch: "stock" or "slot"; nothing when adb does not answer.
+#
+# The bootloader starts a kernel from one of two places: boot (p12, the stock firmware, never
+# written here) or recovery (p13, the slot). The stock boot image has no command line of its own
+# and gets the bootloader's, which names the partitions from p12 on. Every image for the slot
+# carries the command line of the ClockworkMod header, which starts at p1(mbmloader);
+# slot-write.sh refuses images without it. Product name and ro.hardware are not enough: the probe
+# mounts the stock system partition, so its init reads the stock build.prop and reports G2 as
+# well (that mistook the probe for the stock firmware on 2026-12-03).
+SLOT_MARK='p1(mbmloader)'
+running() {
+  local i out
+  for i in 1 2 3 4 5; do
+    out="$(ash 'cat /proc/cmdline; getprop ro.product.device')"
+    if [ -n "$out" ]; then
+      case "$out" in
+        *"$SLOT_MARK"*) echo slot ;;
+        *$'\n'G2)       echo stock ;;
+        *)              echo slot ;;    # not the stock firmware, so the slot
+      esac
+      return
+    fi
+    adb_ wait-for-device </dev/null     # adb may still be settling right after it appears
+  done
+}
+is_stock() { [ "$(running)" = stock ]; }
+need_stock() { is_stock || die "run this from the stock firmware (booted from p12, product G2)"; }
+
+# Changes with every boot: tells a restart apart from a dropped USB connection.
+boot_id() { ash 'cat /proc/sys/kernel/random/boot_id'; }
+
+# wait_restart <old boot id> <seconds>: wait until the watch answers with another boot id.
+wait_restart() {
+  local old="$1" end=$(( $(date +%s) + $2 )) id
+  while [ "$(date +%s)" -lt "$end" ]; do
+    timeout 20 adb wait-for-device </dev/null >/dev/null 2>&1 || continue
+    id="$(boot_id 2>/dev/null)"
+    [ -n "$id" ] && [ "$id" != "$old" ] && return 0
+    sleep 3
+  done
+  return 1
+}
 
 need_root() {
   ash id | grep -q 'uid=0' || die "adb shell is not root on this firmware"

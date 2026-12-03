@@ -1,53 +1,94 @@
 #!/usr/bin/env bash
 # slot-test.sh — boot an image from the recovery slot once, collect facts, come back.
 #
-#   scripts/slot-test.sh <image> [label] [seconds]
+#   scripts/slot-test.sh <image> [label] [seconds] [way home]
 #
-# With [seconds], the Android log is streamed for that long before anything is collected, for
-# images whose userspace keeps starting after adb is up.
-#
-# The image has to start adbd on USB by itself, as slot/probe does. In order:
+# The image has to start adbd on USB by itself, as slot/probe and slot/kgw42n do. In order:
 #   1. checks on the stock firmware: root, battery, an empty recovery request block (misc)
 #   2. scripts/slot-write.sh <image> (the current slot content is saved first)
-#   3. adb reboot recovery, wait for adb, and make sure it is the slot that answers
-#   4. collect: kernel version and command line, boot info, kernel log, mounts, memory, display
-#   5. adb reboot, wait for the stock firmware, check misc and the battery again
+#   3. adb reboot recovery, wait for the next boot, make sure it is the slot that answers
+#   4. with [seconds]: watch the image that long. Every ACTV_SNAP_EVERY seconds (default 10) a
+#      snapshot goes to live/: uptime, memory, processes, kernel log and the raw Android log
+#      buffers (Android 4.4's logcat cannot read this kernel's logger; scripts/logger-v1.py
+#      decodes and merges them into logcat-*.txt). A restart during the watch is told by the
+#      boot id, and where the watch went afterwards is recorded.
+#   5. collect: kernel version and command line, boot info, kernel log, mounts, memory, display
+#   6. way home: "reboot" (default) or "recovery". From the slot, a kernel started with
+#      actv_clear_fota (kernel patch 0002) turns adb reboot recovery into a plain restart, so the
+#      stock firmware has to answer either way. If the slot answers instead, a plain adb reboot
+#      follows and the test notes it.
+#   7. on the stock firmware: battery and misc again
 # Results go to $ACTV_PRIVATE/slot-tests/<time>-<label>/. They contain the serial number: keep private.
-#
-# The slot is told apart from the stock firmware by the product name (ro.product.device): the
-# stock firmware is G2, the probe has none and the port reports the donor's (minnow).
+# Which system answers is decided by running() in lib/common.sh (the kernel command line).
 #
 # The image stays in the slot afterwards. Put the previous one back with scripts/slot-write.sh.
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-[ $# -ge 1 ] || { sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 1; }
-IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"
+[ $# -ge 1 ] || { sed -n '2,26p' "${BASH_SOURCE[0]}"; exit 1; }
+IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"; WAY="${4:-reboot}"
+EVERY="${ACTV_SNAP_EVERY:-10}"
+case "$WAY" in reboot|recovery) ;; *) die "the way home is 'reboot' or 'recovery', not '$WAY'" ;; esac
 OUT="$ACTV_PRIVATE/slot-tests/$(date +%Y%m%d-%H%M%S)-$LABEL"
 mkdir -p "$OUT"
 exec > >(tee -a "$OUT/log.txt") 2>&1
 t0=$(date +%s)
 el() { echo "$(( $(date +%s) - t0 ))s"; }
+misc_head() { ash 'busybox hexdump -n 16 -e "16/1 \"%02x\""  /dev/block/mmcblk1p15'; }
+result() { echo "$*" > "$OUT/RESULT"; }
+PY="${PYTHON:-python3}"; command -v "$PY" >/dev/null 2>&1 || PY=python
 
-# Whatever answers is asked for its product name, which works in every environment so far:
-# G2 is the stock firmware, anything else came from the slot. adb may still be settling right
-# after it appears, so the question is repeated a few times.
-product() {
-  local i p
-  for i in 1 2 3 4 5; do
-    p="$(ash getprop ro.product.device)"
-    [ -n "$p" ] && { echo "$p"; return; }
-    adb_ wait-for-device </dev/null
+# Why the watch came up the way it did: power-up reason and boot mode, and on the stock firmware
+# the console of a kernel panic, which its init copies from the kpanic partition at boot.
+why_booted() {
+  local f="$OUT/$1"
+  { ash 'cat /proc/bootinfo' | grep -E 'POWERUPREASON|BATTERY_STATUS'
+    ash 'dmesg' | grep -m 1 -o 'boot_mode=[a-z]*'; } > "$f"
+  [ "$(running)" = stock ] && ash 'ls -l /data/dontpanic 2>&1; cat /data/dontpanic/apanic_console 2>/dev/null' > "$OUT/apanic-$1"
+  tr '\n' ' ' < "$f"; echo
+}
+
+# snap <n>: one snapshot of the running image.
+snap() {
+  local n="$1" d="$OUT/live" b
+  ash 'cat /proc/uptime /proc/meminfo' > "$d/$n-mem.txt"
+  ash 'ps'    > "$d/$n-ps.txt"
+  ash 'dmesg' > "$d/$n-dmesg.txt"
+  # One entry per read(), and a read at the end of the buffer blocks: dd is stopped after a second.
+  ash 'p=; for b in main system events; do dd if=/dev/log/$b of=/tmp/.log-$b bs=8192 2>/dev/null & p="$p $!"; done; sleep 1; kill $p' >/dev/null 2>&1
+  for b in main system events; do
+    adb_ pull "/tmp/.log-$b" "$(hostpath "$d/$n-log-$b.bin")" </dev/null >/dev/null 2>&1
   done
 }
-in_stock() { [ "$(product)" = G2 ]; }
-in_slot()  { local p; p="$(product)"; [ -n "$p" ] && [ "$p" != G2 ]; }
-misc_head() { ash 'busybox hexdump -n 16 -e "16/1 \"%02x\""  /dev/block/mmcblk1p15'; }
+
+# watch_slot <seconds>: snapshots until the time is up. Fails when the image stops answering
+# with its boot id (asked three times, adb can be slow while the image is busy).
+watch_slot() {
+  local end=$(( $(date +%s) + $1 )) n=0 i id
+  while [ "$(date +%s)" -lt "$end" ]; do
+    for i in 1 2 3; do id="$(boot_id 2>/dev/null)"; [ "$id" = "$BOOT" ] && break; sleep 2; done
+    [ "$id" = "$BOOT" ] || return 1
+    n=$((n + 1)); snap "$(printf '%03d' "$n")"
+    sleep "$EVERY"
+  done
+}
+
+decode_logs() {
+  local b files
+  for b in main system events; do
+    files="$(ls "$OUT"/live/*-log-$b.bin 2>/dev/null)"
+    [ -n "$files" ] || continue
+    # shellcheck disable=SC2046
+    "$PY" "$ACTV_ROOT/scripts/logger-v1.py" $([ $b = events ] && echo --events) \
+      $(for f in $files; do hostpath "$f"; done) > "$OUT/logcat-$b.txt"
+  done
+  echo "android log: $(for b in main system events; do printf '%s %s lines  ' $b "$(grep -c . "$OUT/logcat-$b.txt" 2>/dev/null || echo 0)"; done)"
+}
 
 # ── 1. checks ───────────────────────────────────────────────────────────────
 need_device
 need_root
-in_stock || die "start from the stock firmware"
+need_stock
 log "battery $(battery_pct) %, misc $(misc_head)"
 [ "$(misc_head)" = ffffffffffffffffffffffffffffffff ] || die "misc is not empty: a recovery request is pending"
 
@@ -55,59 +96,111 @@ log "battery $(battery_pct) %, misc $(misc_head)"
 bash "$ACTV_ROOT/scripts/slot-write.sh" "$IMG" || die "writing the slot failed"
 
 # ── 3. into the slot ────────────────────────────────────────────────────────
+B0="$(boot_id)"; [ -n "$B0" ] || die "no boot id from the stock firmware"
 log "$(el) adb reboot recovery"
 adb_ reboot recovery </dev/null
-timeout 60 adb wait-for-disconnect </dev/null
-if timeout 240 adb wait-for-device </dev/null && in_slot; then
-  ok "$(el) the slot answers over adb"
-  ash 'touch /tmp/stay'                      # stop the probe's automatic return while we look
-  if [ "$OBSERVE" -gt 0 ]; then
-    log "$(el) streaming the Android log for $OBSERVE s"
-    MSYS_NO_PATHCONV=1 timeout "$OBSERVE" adb logcat -v threadtime </dev/null 2>&1 | tr -d '\r' > "$OUT/logcat-live.txt"
-    echo "live log: $(grep -c . "$OUT/logcat-live.txt") lines"
+if ! wait_restart "$B0" 300; then
+  result nothing
+  warn "$(el) nothing answers after 5 minutes: look at the watch (START + POWER 7 s if it hangs)"
+  exit 2
+fi
+if [ "$(running)" = stock ]; then
+  # A panic or a reset during the start sends the watch to the stock firmware.
+  result slot-failed
+  warn "$(el) the stock firmware answered instead of the slot: $(why_booted boot-stock.txt)"
+  exit 1
+fi
+BOOT="$(boot_id)"
+ok "$(el) the slot answers over adb ($(ash getprop ro.product.device), $(ash id | cut -d' ' -f1))"
+# The image's own way home (probe: 3 minutes, slotguard in kgw42n: 7 minutes) stays armed, so
+# that the watch returns even if this script dies. [seconds] has to leave room for it.
+RESULT=slot-ok
+
+# ── 4. watch ────────────────────────────────────────────────────────────────
+if [ "$OBSERVE" -gt 0 ]; then
+  mkdir -p "$OUT/live"
+  log "$(el) watching for $OBSERVE s, a snapshot every $EVERY s"
+  if watch_slot "$OBSERVE"; then
+    ok "$(el) watched: $(ls "$OUT"/live/*-ps.txt 2>/dev/null | wc -l) snapshots"
+  else
+    RESULT=slot-restarted
+    warn "$(el) the image went away during the watch, after $(ls "$OUT"/live/*-ps.txt 2>/dev/null | wc -l) snapshots"
+    decode_logs
+    if wait_restart "$BOOT" 300; then
+      if [ "$(running)" = stock ]; then
+        ok "$(el) it restarted into the stock firmware: $(why_booted boot-restart.txt)"
+        result "$RESULT, to the stock firmware"
+        log "battery $(battery_pct) %, misc $(misc_head)"
+        exit 1
+      fi
+      warn "$(el) it restarted into the slot again: $(why_booted boot-restart.txt)"
+      RESULT="slot-restarted, to the slot again"
+      BOOT="$(boot_id)"
+    elif [ "$(boot_id 2>/dev/null)" = "$BOOT" ]; then
+      warn "$(el) the same boot answers again: adb had stopped answering, no restart"
+      RESULT=slot-ok-adb-gap
+    else
+      result "$RESULT, nothing answers"
+      warn "$(el) nothing answers after 5 minutes: look at the watch (START + POWER 7 s if it hangs)"
+      exit 2
+    fi
   fi
-  ash 'cat /proc/version'      | tee "$OUT/version.txt"
-  ash 'cat /proc/cmdline'      > "$OUT/cmdline.txt"
-  ash 'cat /proc/uptime'       | tee "$OUT/uptime.txt"
-  ash 'cat /proc/bootinfo'     > "$OUT/bootinfo.txt"
-  ash 'dmesg'                  > "$OUT/dmesg.txt"
-  ash 'cat /proc/mounts'       > "$OUT/mounts.txt"
-  ash 'cat /proc/meminfo'      > "$OUT/meminfo.txt"
-  ash 'cat /proc/partitions'   > "$OUT/partitions.txt"
-  ash 'cat /sys/class/graphics/fb0/modes; cat /proc/pvr/version' > "$OUT/display.txt" 2>&1
-  ash 'cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/battery/status' > "$OUT/battery.txt"
-  ash 'ps'                     > "$OUT/ps.txt"
-  ash 'cat /proc/filesystems'  > "$OUT/filesystems.txt"
-  ash 'ls -l /proc/config.gz'  > "$OUT/config-gz.txt" 2>&1
-  ash 'getprop'                > "$OUT/getprop.txt"
-  # The 2.3.4 logcat does not return from -d in the probe environment (it keeps polling):
-  # bound it from the host side.
-  MSYS_NO_PATHCONV=1 timeout 30 adb shell 'logcat -d -v threadtime' </dev/null 2>&1 | tr -d '\r' > "$OUT/logcat.txt"
-  ash 'killall logcat 2>/dev/null; busybox killall logcat 2>/dev/null' >/dev/null
-  echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
-  echo "processes: $(grep -c . "$OUT/ps.txt"), logcat lines: $(grep -c . "$OUT/logcat.txt")"
-  grep -E 'MemTotal|MemFree' "$OUT/meminfo.txt"
-  echo "kernel log: $(wc -l < "$OUT/dmesg.txt") lines, errors/oops: $(grep -c -i -E 'oops|bug:|panic|error' "$OUT/dmesg.txt")"
-  RESULT=slot-ok
-else
-  warn "$(el) no adb from the slot; the probe returns to the stock firmware by itself after 3 minutes"
-  RESULT=slot-silent
 fi
 
-# ── 5. back to the stock firmware ───────────────────────────────────────────
-if [ "$RESULT" = slot-ok ]; then
+# ── 5. collect ──────────────────────────────────────────────────────────────
+ash 'cat /proc/version'      | tee "$OUT/version.txt"
+ash 'cat /proc/cmdline'      > "$OUT/cmdline.txt"
+ash 'cat /proc/uptime'       | tee "$OUT/uptime.txt"
+ash 'cat /proc/bootinfo'     > "$OUT/bootinfo.txt"
+ash 'dmesg'                  > "$OUT/dmesg.txt"
+ash 'cat /proc/mounts'       > "$OUT/mounts.txt"
+ash 'cat /proc/meminfo'      > "$OUT/meminfo.txt"
+ash 'cat /proc/partitions'   > "$OUT/partitions.txt"
+ash 'cat /sys/class/graphics/fb0/modes; cat /proc/pvr/version' > "$OUT/display.txt" 2>&1
+ash 'cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/battery/status' > "$OUT/battery.txt"
+ash 'ps'                     > "$OUT/ps.txt"
+ash 'cat /proc/filesystems'  > "$OUT/filesystems.txt"
+ash 'ls -l /proc/config.gz'  > "$OUT/config-gz.txt" 2>&1
+ash 'getprop'                > "$OUT/getprop.txt"
+if [ "$(ash getprop ro.build.version.sdk)" -le 10 ] 2>/dev/null; then
+  # Android 2.3's logcat reads this kernel's logger, but does not return from -d in the probe
+  # environment (it keeps polling): bound it from the host side.
+  MSYS_NO_PATHCONV=1 timeout 30 adb shell 'logcat -d -v threadtime' </dev/null 2>&1 | tr -d '\r' > "$OUT/logcat.txt"
+  ash 'killall logcat 2>/dev/null; busybox killall logcat 2>/dev/null' >/dev/null
+else
+  mkdir -p "$OUT/live"; snap last; decode_logs
+fi
+echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
+echo "processes: $(grep -c . "$OUT/ps.txt")"
+grep -E 'MemTotal|MemFree' "$OUT/meminfo.txt"
+echo "kernel log: $(wc -l < "$OUT/dmesg.txt") lines, errors/oops: $(grep -c -i -E 'oops|bug:|panic|error' "$OUT/dmesg.txt")"
+
+# ── 6. home ─────────────────────────────────────────────────────────────────
+B="$(boot_id)"
+if [ "$WAY" = recovery ]; then
+  log "$(el) adb reboot recovery (the kernel should make it a plain restart)"
+  adb_ reboot recovery </dev/null
+else
   log "$(el) adb reboot"
   adb_ reboot </dev/null
-  timeout 60 adb wait-for-disconnect </dev/null
 fi
-if timeout 360 adb wait-for-device </dev/null && in_stock; then
+WHERE=""; wait_restart "$B" 360 && WHERE="$(running)"
+if [ "$WHERE" = slot ] && [ "$WAY" = recovery ]; then
+  warn "$(el) reboot recovery started the slot again: the kernel did not turn it into a plain restart"
+  RESULT="$RESULT, reboot recovery re-entered the slot"
+  B="$(boot_id)"; adb_ reboot </dev/null
+  WHERE=""; wait_restart "$B" 360 && WHERE="$(running)"
+fi
+
+# ── 7. back on the stock firmware ───────────────────────────────────────────
+if [ "$WHERE" = stock ]; then
   ok "$(el) back on the stock firmware"
   log "battery $(battery_pct) %, misc $(misc_head)"
   ash 'cat /proc/bootinfo' | grep -E 'POWERUPREASON|BATTERY' | tee "$OUT/bootinfo-after.txt"
-  echo "$RESULT" > "$OUT/RESULT"
+  result "$RESULT"
 else
   warn "$(el) the watch is not back on the stock firmware: look at it (START + POWER 7 s if it hangs)"
-  echo "$RESULT stuck" > "$OUT/RESULT"
+  result "$RESULT, stuck"
   exit 2
 fi
 [ "$RESULT" = slot-ok ] || exit 1
