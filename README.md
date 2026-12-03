@@ -2,13 +2,12 @@
 
 Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting from the very first one.
 
-> **Status: rung 1, step 1b.** The Moto 360's Android 4.4W userspace (KGW42N) starts on the
-> MOTOACTV from the recovery slot: a kernel built here from Motorola's source, with two patches,
-> runs the donor's `init`, its native services and SurfaceFlinger, with the system image as a
-> file on the media partition, and stays up for a whole test; the Moto 360's boot animation
-> plays, drawn in software. The Wear framework does not start yet: zygote stops while it preloads
-> classes, because the slot's board file did not set `EXTERNAL_STORAGE`. The fix is in the board
-> file and not yet tried on the watch. The stock firmware stays untouched.
+> **Status: rung 1, step 1c.** Android Wear 4.4W (KGW42N, the Moto 360's first release) starts
+> completely on the MOTOACTV from the recovery slot: a kernel built here from Motorola's source,
+> with two patches, runs the donor's system image, a file on the media partition, up to the Wear
+> setup screen, which SurfaceFlinger draws in software. On the watch itself the screen has stayed
+> dark so far, while the framebuffer held the picture; finding out why comes next. The stock
+> firmware stays untouched.
 > Progress: [`rungs/`](rungs/).
 
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
@@ -36,7 +35,7 @@ Moto 360 hardware (kernel, boot image, hardware abstraction layers, device confi
 | Rung | Release | Android | Build | Donor image | Status |
 |---|---|---|---|---|---|
 | 0 | stock | 2.3.4 | — | — | **nearly done**: backup, measurements, stock kernel rebuilt from source |
-| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: the donor's init, native services and SurfaceFlinger run, the boot animation plays; zygote does not get past preloading yet (cause found) |
+| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: Wear starts completely, to its setup screen, drawn in software into the framebuffer; the panel stayed dark so far |
 | 2 | 4.4W.1 | 〃 | `KGW42R` | factory image | |
 | 3 | 4.4W.2 | 〃 | `KNX01S` | incremental OTA on `KGW42R` | |
 | 4 | 5.0.1 | 5.0, API 21 | `LWX48T` | incremental OTA on `KNX01S` | |

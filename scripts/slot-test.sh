@@ -10,8 +10,11 @@
 #   4. with [seconds]: watch the image that long. Every ACTV_SNAP_EVERY seconds (default 10) a
 #      snapshot goes to live/: uptime, memory, processes, kernel log, the kernel's wake locks,
 #      the raw Android log buffers (Android 4.4's logcat cannot read this kernel's logger;
-#      scripts/logger-v1.py decodes and merges them into logcat-*.txt) and the framebuffer with
-#      its state and the backlight level (scripts/fb2png.py puts all of them into screen.png).
+#      scripts/logger-v1.py decodes and merges them into logcat-*.txt), the framebuffer memory
+#      (scripts/fb2png.py puts all of them into screen.png), and the state of framebuffer, panel
+#      and backlight. The kernel logs how many frames per second go to the panel (dsi_fps).
+#      Once Android has started, its screen is kept on while USB is connected, so that the panel
+#      can be watched for the whole run (ACTV_STAY_AWAKE=0 leaves the screen timeout alone).
 #      A restart during the watch is told by the boot id, and where the watch went afterwards
 #      is recorded.
 #   5. collect: kernel version and command line, boot info, kernel log, mounts, memory, display,
@@ -28,7 +31,7 @@
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-[ $# -ge 1 ] || { sed -n '2,26p' "${BASH_SOURCE[0]}"; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,29p' "${BASH_SOURCE[0]}"; exit 1; }
 IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"; WAY="${4:-reboot}"
 EVERY="${ACTV_SNAP_EVERY:-10}"
 FB_W=220; FB_H=176      # the MOTOACTV's panel
@@ -65,12 +68,30 @@ snap() {
   for b in main system events; do
     adb_ pull "/tmp/.log-$b" "$(hostpath "$d/$n-log-$b.bin")" </dev/null >/dev/null 2>&1
   done
-  # The framebuffer memory, all pages, and what the driver says about it. Closing the device
-  # makes this kernel send the current page to the panel once more (omapfb_release), so a
-  # snapshot can refresh a panel that had missed an update.
-  ash 'cd /sys/class/graphics/fb0 && for f in virtual_size pan bits_per_pixel stride; do echo "$f $(cat $f)"; done; echo "backlight $(cat /sys/class/leds/lcd-backlight/brightness)"' > "$d/$n-fb.txt" 2>&1
+  # The names of the event tags, from the image's own /system, once (logger-v1.py --tags).
+  [ -s "$OUT/event-log-tags" ] ||
+    adb_ pull /system/etc/event-log-tags "$(hostpath "$OUT/event-log-tags")" </dev/null >/dev/null 2>&1
+  # The framebuffer memory, all pages, and what the drivers say. The panel keeps its own copy of
+  # the picture: this kernel sends a page to it when the page is shown (pan), and only then,
+  # while the panel's update mode is 2 (manual); 0 means off, as while Android sleeps. Reading
+  # the memory sends nothing (omapfb_release is compiled out here), so what the panel shows can
+  # be older than the picture taken here.
+  ash 'cd /sys/class/graphics/fb0 && for f in virtual_size pan bits_per_pixel stride; do echo "$f $(cat $f)"; done; p=/sys/devices/omapdss/display0; echo "panel enabled $(cat $p/enabled) update_mode $(cat $p/update_mode)"; echo "backlight $(cat /sys/class/leds/lcd-backlight/brightness)"' > "$d/$n-fb.txt" 2>&1
   ash 'dd if=/dev/graphics/fb0 of=/tmp/.fb bs=4096 2>/dev/null' >/dev/null 2>&1
   adb_ pull /tmp/.fb "$(hostpath "$d/$n-fb.bin")" </dev/null >/dev/null 2>&1
+}
+
+# Android turns its screen off 30 s after the last input (sixth 1b attempt), and a run is
+# longer. Once Android has started, its screen stays on while USB is connected, as with the
+# developer option "Stay awake" (Android sees the watch on USB in the slot; svc also wakes the
+# screen). Done once per run.
+AWAKE=0
+stay_awake() {
+  [ "$AWAKE" = 0 ] && [ "${ACTV_STAY_AWAKE:-1}" = 1 ] || return 0
+  [ "$(ash getprop sys.boot_completed)" = 1 ] || return 0
+  AWAKE=1
+  ash 'svc power stayon usb' >/dev/null 2>&1
+  log "$(el) Android has started: its screen stays on while USB is connected (svc power stayon usb)"
 }
 
 # watch_slot <seconds>: snapshots until the time is up. Fails when the image stops answering
@@ -81,17 +102,23 @@ watch_slot() {
     for i in 1 2 3; do id="$(boot_id 2>/dev/null)"; [ "$id" = "$BOOT" ] && break; sleep 2; done
     [ "$id" = "$BOOT" ] || return 1
     n=$((n + 1)); snap "$(printf '%03d' "$n")"
+    stay_awake
     sleep "$EVERY"
   done
 }
 
 decode_logs() {
-  local b files
+  local b files opts
   for b in main system events; do
     files="$(ls "$OUT"/live/*-log-$b.bin 2>/dev/null)"
     [ -n "$files" ] || continue
-    # shellcheck disable=SC2046
-    "$PY" "$ACTV_ROOT/scripts/logger-v1.py" $([ $b = events ] && echo --events) \
+    opts=""
+    if [ $b = events ]; then
+      opts="--events"
+      [ -s "$OUT/event-log-tags" ] && opts="$opts --tags $(hostpath "$OUT/event-log-tags")"
+    fi
+    # shellcheck disable=SC2046,SC2086
+    "$PY" "$ACTV_ROOT/scripts/logger-v1.py" $opts \
       $(for f in $files; do hostpath "$f"; done) > "$OUT/logcat-$b.txt"
   done
   echo "android log: $(for b in main system events; do printf '%s %s lines  ' $b "$(grep -c . "$OUT/logcat-$b.txt" 2>/dev/null || echo 0)"; done)"
@@ -137,6 +164,10 @@ ok "$(el) the slot answers over adb ($(ash getprop ro.product.device), $(ash id 
 # The image's own way home (probe: 3 minutes, slotguard in kgw42n: 7 minutes) stays armed, so
 # that the watch returns even if this script dies. [seconds] has to leave room for it.
 RESULT=slot-ok
+# A debug switch of this kernel's DSI driver: while it is on, the kernel logs "fps * 100: <n>"
+# for every second in which pages were handed to the panel driver (calls, sent or not; the
+# panel's update mode in the snapshots tells whether they could be sent).
+ash 'echo 1 > /sys/module/omapdss/parameters/dsi_fps' >/dev/null 2>&1
 
 # ── 4. watch ────────────────────────────────────────────────────────────────
 if [ "$OBSERVE" -gt 0 ]; then
@@ -179,7 +210,7 @@ ash 'dmesg'                  > "$OUT/dmesg.txt"
 ash 'cat /proc/mounts'       > "$OUT/mounts.txt"
 ash 'cat /proc/meminfo'      > "$OUT/meminfo.txt"
 ash 'cat /proc/partitions'   > "$OUT/partitions.txt"
-ash 'cd /sys/class/graphics/fb0 && for f in modes virtual_size pan bits_per_pixel stride; do echo "$f $(cat $f)"; done; echo "backlight $(cat /sys/class/leds/lcd-backlight/brightness) of $(cat /sys/class/leds/lcd-backlight/max_brightness)"; cat /proc/pvr/version' > "$OUT/display.txt" 2>&1
+ash 'cd /sys/class/graphics/fb0 && for f in modes virtual_size pan bits_per_pixel stride; do echo "$f $(cat $f)"; done; p=/sys/devices/omapdss/display0; echo "panel enabled $(cat $p/enabled) update_mode $(cat $p/update_mode)"; echo "backlight $(cat /sys/class/leds/lcd-backlight/brightness) of $(cat /sys/class/leds/lcd-backlight/max_brightness)"; cat /proc/pvr/version' > "$OUT/display.txt" 2>&1
 ash 'cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/battery/status' > "$OUT/battery.txt"
 ash 'ps'                     > "$OUT/ps.txt"
 ash 'cat /proc/wakelocks'    > "$OUT/wakelocks.txt"
@@ -197,9 +228,15 @@ fi
 sheet
 echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
 echo "processes: $(grep -c . "$OUT/ps.txt")"
-echo "wake locks held: $(awk -F'\t' 'NR > 1 && $5 != 0 { gsub(/"/, "", $1); printf "%s ", $1 }' "$OUT/wakelocks.txt")"
+# Kernels differ in the format (Motorola's has a flags column and pads names, which may contain
+# spaces, with blanks); counted from the right, active_since is the fifth column in all of them.
+echo "wake locks held: $(awk 'NR > 1 && $(NF - 4) + 0 > 0 {
+  name = ""; for (i = 1; i <= NF && $i !~ /^([0-9]+|0x[0-9a-fA-F]+)$/; i++) name = name (name == "" ? "" : " ") $i
+  gsub(/"/, "", name); printf "%s%s", (n++ ? ", " : ""), name }' "$OUT/wakelocks.txt")"
 grep -E 'MemTotal|MemFree' "$OUT/meminfo.txt"
 echo "kernel log: $(wc -l < "$OUT/dmesg.txt") lines, errors/oops: $(grep -c -i -E 'oops|bug:|panic|error' "$OUT/dmesg.txt")"
+echo "seconds with pages for the panel (dsi_fps): $(cat "$OUT"/live/*-dmesg.txt "$OUT/dmesg.txt" 2>/dev/null |
+  grep -o '\[ *[0-9]*\.[0-9]*] fps \* 100: [0-9]*' | sort -u | wc -l), panel now: $(grep '^panel' "$OUT/display.txt")"
 
 # ── 6. home ─────────────────────────────────────────────────────────────────
 B="$(boot_id)"

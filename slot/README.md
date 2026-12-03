@@ -9,8 +9,8 @@ themselves are built from your own backup and are not stored in the repository.
 |---|---|---|
 | [`cwm-adb/`](cwm-adb/) | The ClockworkMod recovery found on rooted MOTOACTVs, made reachable over adb | works |
 | [`probe/`](probe/) | A test bench for kernels: the stock boot ramdisk with a minimal `init.rc` | works with ClockworkMod's kernel and with a kernel built here |
-| [`kgw42n/`](kgw42n/) | Rung 1: the KGW42N ramdisk adapted to this watch, system image from the media partition | starts the 4.4W userspace up to SurfaceFlinger and the boot animation; see [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md) |
-| [`slotguard/`](slotguard/) | A 6 kB static program for images in the slot: adb on USB, then home to the stock firmware after a timeout, with a wake lock held so that a sleeping system cannot stop the countdown | used by `kgw42n`; its restart brought a 4.4W system home on the watch. The wake lock runs there since the fifth 1b attempt; that it is held is still to be seen in `/proc/wakelocks` |
+| [`kgw42n/`](kgw42n/) | Rung 1: the KGW42N ramdisk adapted to this watch, system image from the media partition | starts Android Wear 4.4W completely, to its setup screen, drawn into the framebuffer (the panel stayed dark so far); see [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md) |
+| [`slotguard/`](slotguard/) | A 6 kB static program for images in the slot: adb on USB, then home to the stock firmware after a timeout, with a wake lock held so that a sleeping system cannot stop the countdown | used by `kgw42n`; its restart brought a 4.4W system home on the watch, and its wake lock was seen held in `/proc/wakelocks` while Android slept (sixth 1b attempt) |
 
 ## cwm-adb: a recovery you can talk to
 
@@ -69,7 +69,11 @@ mounts and memory into `$ACTV_PRIVATE/slot-tests/`, and reboots back. Given a nu
 it first watches the image that long, with a snapshot every 10 s: processes, memory, kernel log,
 the kernel's wake locks, the raw Android log buffers, which `scripts/logger-v1.py` decodes and
 merges, and the framebuffer, which `scripts/fb2png.py` turns into one picture of all snapshots
-(`screen.png`). A crash or a restart during the watch thus leaves its last traces on the host.
+(`screen.png`), with the state of panel and backlight. The picture is the framebuffer's memory;
+the panel keeps its own copy, so what the watch shows can differ. While it watches, the kernel
+logs how many frames per second go to the panel (`dsi_fps`), and once Android has started its
+screen is kept on while USB is connected. A crash or a restart during the watch thus leaves its
+last traces on the host.
 The slot is told from the stock firmware by the kernel command line (only images for the slot
 name `p1(mbmloader)`), and a restart by the boot id. Measured on 2026-12-03: adb answers about 30 s after `adb reboot recovery`, the
 stock firmware is back about 100 s after the start. Results: [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md).
