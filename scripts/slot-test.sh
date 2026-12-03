@@ -8,12 +8,14 @@
 #   2. scripts/slot-write.sh <image> (the current slot content is saved first)
 #   3. adb reboot recovery, wait for the next boot, make sure it is the slot that answers
 #   4. with [seconds]: watch the image that long. Every ACTV_SNAP_EVERY seconds (default 10) a
-#      snapshot goes to live/: uptime, memory, processes, kernel log, the raw Android log
-#      buffers (Android 4.4's logcat cannot read this kernel's logger; scripts/logger-v1.py
-#      decodes and merges them into logcat-*.txt) and the framebuffer with its state and the
-#      backlight level (scripts/fb2png.py puts all of them into screen.png). A restart during
-#      the watch is told by the boot id, and where the watch went afterwards is recorded.
-#   5. collect: kernel version and command line, boot info, kernel log, mounts, memory, display
+#      snapshot goes to live/: uptime, memory, processes, kernel log, the kernel's wake locks,
+#      the raw Android log buffers (Android 4.4's logcat cannot read this kernel's logger;
+#      scripts/logger-v1.py decodes and merges them into logcat-*.txt) and the framebuffer with
+#      its state and the backlight level (scripts/fb2png.py puts all of them into screen.png).
+#      A restart during the watch is told by the boot id, and where the watch went afterwards
+#      is recorded.
+#   5. collect: kernel version and command line, boot info, kernel log, mounts, memory, display,
+#      the wake locks held at that moment
 #   6. way home: "reboot" (default) or "recovery". From the slot, a kernel started with
 #      actv_clear_fota (kernel patch 0002) turns adb reboot recovery into a plain restart, so the
 #      stock firmware has to answer either way. If the slot answers instead, a plain adb reboot
@@ -56,6 +58,8 @@ snap() {
   ash 'cat /proc/uptime /proc/meminfo' > "$d/$n-mem.txt"
   ash 'ps'    > "$d/$n-ps.txt"
   ash 'dmesg' > "$d/$n-dmesg.txt"
+  # Readable by any user (CONFIG_WAKELOCK_STAT); a lock is held while its active_since is not 0.
+  ash 'cat /proc/wakelocks' > "$d/$n-wakelocks.txt"
   # One entry per read(), and a read at the end of the buffer blocks: dd is stopped after a second.
   ash 'p=; for b in main system events; do dd if=/dev/log/$b of=/tmp/.log-$b bs=8192 2>/dev/null & p="$p $!"; done; sleep 1; kill $p' >/dev/null 2>&1
   for b in main system events; do
@@ -178,6 +182,7 @@ ash 'cat /proc/partitions'   > "$OUT/partitions.txt"
 ash 'cd /sys/class/graphics/fb0 && for f in modes virtual_size pan bits_per_pixel stride; do echo "$f $(cat $f)"; done; echo "backlight $(cat /sys/class/leds/lcd-backlight/brightness) of $(cat /sys/class/leds/lcd-backlight/max_brightness)"; cat /proc/pvr/version' > "$OUT/display.txt" 2>&1
 ash 'cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/battery/status' > "$OUT/battery.txt"
 ash 'ps'                     > "$OUT/ps.txt"
+ash 'cat /proc/wakelocks'    > "$OUT/wakelocks.txt"
 ash 'cat /proc/filesystems'  > "$OUT/filesystems.txt"
 ash 'ls -l /proc/config.gz'  > "$OUT/config-gz.txt" 2>&1
 ash 'getprop'                > "$OUT/getprop.txt"
@@ -192,6 +197,7 @@ fi
 sheet
 echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
 echo "processes: $(grep -c . "$OUT/ps.txt")"
+echo "wake locks held: $(awk -F'\t' 'NR > 1 && $5 != 0 { gsub(/"/, "", $1); printf "%s ", $1 }' "$OUT/wakelocks.txt")"
 grep -E 'MemTotal|MemFree' "$OUT/meminfo.txt"
 echo "kernel log: $(wc -l < "$OUT/dmesg.txt") lines, errors/oops: $(grep -c -i -E 'oops|bug:|panic|error' "$OUT/dmesg.txt")"
 

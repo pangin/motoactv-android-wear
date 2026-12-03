@@ -87,7 +87,7 @@ watch switched off. Nothing in this project may put that at risk.
 | A kernel panic in the slot | the kernel saves its console to `kpanic` and restarts after 1 s (`CONFIG_PANIC_TIMEOUT=1`); the bootloader then starts the stock firmware (`boot_mode=kpanic`), which copies the log to `/data/dontpanic/` |
 | `reboot recovery` from the slot | starts the slot again: the request is a bit in the power management chip, and the kernel's reboot handler sets it anew. Android 4.4's `init` asks for it when a `critical` service keeps crashing, so images built here mark no service `critical`, and their kernels run with `actv_clear_fota` (kernel patch 0002), which makes such a restart a plain one (measured: `adb reboot recovery` from a 4.4W system in the slot returned to the stock firmware) |
 | An emergency restart in the slot (SysRq `b`, no reboot notifiers) | the bootloader starts the stock firmware, power-up reason `0x00020000`, with or without `actv_clear_fota` |
-| `slotguard` | restarted a 4.4W system in the slot into the stock firmware after its timeout (measured). It now also holds a wake lock while it counts, so that a system that suspends the watch cannot stop the countdown (not yet run on the watch) |
+| `slotguard` | restarted a 4.4W system in the slot into the stock firmware after its timeout (measured). It also holds a wake lock while it counts, so that a system that suspends the watch cannot stop the countdown (running on the watch since the fifth 1b attempt; that the lock is held is still to be seen: `scripts/slot-test.sh` now records `/proc/wakelocks`) |
 | Recovery request block in `misc` | empty (`0xFF`) in normal operation |
 | Reading a partition through `adb pull /dev/block/…` | works as root, 2.5 to 4.5 MB/s |
 

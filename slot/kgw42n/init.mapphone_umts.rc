@@ -17,8 +17,30 @@ on fs
     mount tmpfs tmpfs /data mode=0771,uid=1000,gid=1000
     mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001
 
+    # External storage as the Moto 360 sets it up (its init.minnow.rc, which this file replaces):
+    # emulated, a FUSE view of /data/media, so here in RAM like the rest of /data. The variables
+    # are required: without EXTERNAL_STORAGE zygote dies while it preloads classes, because the
+    # static initializer of android.os.Debug builds a path from it (fifth 1b attempt). The links
+    # are made here, before init makes the root file system read-only (post-fs).
+    mkdir /mnt/shell/emulated 0700 shell shell
+    mkdir /storage/emulated 0555 root root
+    export EXTERNAL_STORAGE /storage/emulated/legacy
+    export EMULATED_STORAGE_SOURCE /mnt/shell/emulated
+    export EMULATED_STORAGE_TARGET /storage/emulated
+    symlink /storage/emulated/legacy /sdcard
+    symlink /storage/emulated/legacy /mnt/sdcard
+    symlink /storage/emulated/legacy /storage/sdcard0
+    symlink /mnt/shell/emulated/0 /storage/emulated/legacy
+
+on post-fs-data
+    mkdir /data/media 0770 media_rw media_rw
+
 on boot
     start adbd
+
+# The FUSE daemon behind /mnt/shell/emulated, as on the Moto 360 (1023 is media_rw).
+service sdcard /system/bin/sdcard -u 1023 -g 1023 -l /data/media /mnt/shell/emulated
+    class main
 
 # USB mode for adb, and the way home: restart into the stock firmware after 7 minutes unless
 # /tmp/stay exists (see slot/slotguard). Independent of /system.
