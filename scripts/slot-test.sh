@@ -11,16 +11,20 @@
 #      snapshot goes to live/: uptime, memory, processes, kernel log, the kernel's wake locks,
 #      the raw Android log buffers (Android 4.4's logcat cannot read this kernel's logger;
 #      scripts/logger-v1.py decodes and merges them into logcat-*.txt), the framebuffer memory
-#      (scripts/fb2png.py puts all of them into screen.png), and the state of framebuffer, panel
-#      and backlight. The kernel logs how many frames per second go to the panel (dsi_fps).
+#      (scripts/fb2png.py puts all of them into screen.png), the state of framebuffer, panel
+#      and backlight, and the last events Android's input dispatcher handed out (it keeps ten).
+#      The kernel logs how many frames per second go to the panel (dsi_fps).
 #      Once Android has started, its screen is kept on while USB is connected, so that the panel
 #      can be watched for the whole run (ACTV_STAY_AWAKE=0 leaves the screen timeout alone).
 #      A restart during the watch is told by the boot id, and where the watch went afterwards
-#      is recorded.
+#      is recorded. With ACTV_DENSITIES (for example "140 120") Android then gets each of these
+#      screen densities in turn, its screen is woken and a snapshot taken, and finally its own
+#      density again. The image's way home keeps counting: [seconds] plus about 25 s per
+#      density has to leave room for it.
 #   5. collect: kernel version and command line, boot info, kernel log, mounts, memory, display,
 #      the wake locks held at that moment; on Android 4.4 also the input devices as the kernel
-#      describes them and as Android took them, and what the touch screen reported during the
-#      run (recorded by the image itself, slot/kgw42n)
+#      describes them and as Android took them, and what the touch screen and the buttons
+#      reported during the run (recorded by the image itself, slot/kgw42n)
 #   6. way home: "reboot" (default) or "recovery". From the slot, a kernel started with
 #      actv_clear_fota (kernel patch 0002) turns adb reboot recovery into a plain restart, so the
 #      stock firmware has to answer either way. If the slot answers instead, a plain adb reboot
@@ -33,7 +37,7 @@
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-[ $# -ge 1 ] || { sed -n '2,32p' "${BASH_SOURCE[0]}"; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,36p' "${BASH_SOURCE[0]}"; exit 1; }
 IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"; WAY="${4:-reboot}"
 EVERY="${ACTV_SNAP_EVERY:-10}"
 FB_W=220; FB_H=176      # the MOTOACTV's panel
@@ -81,6 +85,25 @@ snap() {
   ash 'cd /sys/class/graphics/fb0 && for f in virtual_size pan bits_per_pixel stride; do echo "$f $(cat $f)"; done; p=/sys/devices/omapdss/display0; echo "panel enabled $(cat $p/enabled) update_mode $(cat $p/update_mode)"; echo "backlight $(cat /sys/class/leds/lcd-backlight/brightness)"' > "$d/$n-fb.txt" 2>&1
   ash 'dd if=/dev/graphics/fb0 of=/tmp/.fb bs=4096 2>/dev/null' >/dev/null 2>&1
   adb_ pull /tmp/.fb "$(hostpath "$d/$n-fb.bin")" </dev/null >/dev/null 2>&1
+  # The last events Android's input dispatcher handed out, keys with the key code a layout gave
+  # them. It keeps ten, touch events included, so this can miss keys; the kernel's side of the
+  # buttons is recorded by the image (keys-*.bin, collected at the end).
+  ash 'dumpsys input' 2>/dev/null | sed -n '/RecentQueue:/,/PendingEvent:/p' > "$d/$n-keys.txt"
+}
+
+# Other screen densities, for comparison (ACTV_DENSITIES): Android gets each in turn, the
+# screen is woken (KEYCODE_WAKEUP, 224, new in API 20; svc wakes it as well) and the apps have
+# time to lay themselves out again before the snapshot; then Android's own density again.
+densities() {
+  local dpi
+  [ -n "${ACTV_DENSITIES:-}" ] || return 0
+  for dpi in $ACTV_DENSITIES; do
+    ash "wm density $dpi; input keyevent 224; svc power stayon usb" >/dev/null 2>&1
+    sleep 12
+    snap "dpi$dpi"
+    log "$(el) density $dpi: $(ash 'wm density' | tr -d '\r' | tr '\n' ' ')"
+  done
+  ash 'wm density reset' >/dev/null 2>&1
 }
 
 # Android turns its screen off 30 s after the last input (sixth 1b attempt), and a run is
@@ -179,6 +202,7 @@ if [ "$OBSERVE" -gt 0 ]; then
   log "$(el) watching for $OBSERVE s, a snapshot every $EVERY s"
   if watch_slot "$OBSERVE"; then
     ok "$(el) watched: $(ls "$OUT"/live/*-ps.txt 2>/dev/null | wc -l) snapshots"
+    densities
   else
     RESULT=slot-restarted
     warn "$(el) the image went away during the watch, after $(ls "$OUT"/live/*-ps.txt 2>/dev/null | wc -l) snapshots"
@@ -235,6 +259,11 @@ else
   # Everything the touch screen reported during the run, recorded by the image (kgw42n's board
   # file). getevent buffers its output: the last few kB can be missing.
   adb_ pull /tmp/touch.txt "$(hostpath "$OUT/touch.txt")" </dev/null >/dev/null 2>&1
+  # The buttons' events as the kernel reported them, recorded by the image as well, unbuffered.
+  for b in cpcap-key sholes-keypad hs-key; do
+    adb_ pull "/tmp/keys-$b.bin" "$(hostpath "$OUT/keys-$b.bin")" </dev/null >/dev/null 2>&1
+  done
+  ash 'wm size; wm density' >> "$OUT/display.txt" 2>&1
 fi
 sheet
 echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
@@ -248,6 +277,8 @@ grep -E 'MemTotal|MemFree' "$OUT/meminfo.txt"
 echo "kernel log: $(wc -l < "$OUT/dmesg.txt") lines, errors/oops: $(grep -c -i -E 'oops|bug:|panic|error' "$OUT/dmesg.txt")"
 echo "seconds with pages for the panel (dsi_fps): $(cat "$OUT"/live/*-dmesg.txt "$OUT/dmesg.txt" 2>/dev/null |
   grep -o '\[ *[0-9]*\.[0-9]*] fps \* 100: [0-9]*' | sort -u | wc -l), panel now: $(grep '^panel' "$OUT/display.txt")"
+echo "backlight in the snapshots, in order: $(for f in "$OUT"/live/*-fb.txt; do
+  sed -n 's/^backlight \([0-9]*\).*/\1/p' "$f"; done | tr -d '\r' | uniq -c | awk '{ printf "%s%s x%d", (n++ ? ", " : ""), $2, $1 }')"
 if [ -s "$OUT/input.txt" ]; then
   echo "touch screen: $(grep -c SYN_REPORT "$OUT/touch.txt" 2>/dev/null || echo 0) reports from the driver; Android: $(
     grep -E 'ConfigurationFile: .|DeviceType:|^ +[XY]: (min=|unknown)' "$OUT/input.txt" | sed 's/^ *//' | tr '\n' ' ')"
@@ -261,6 +292,23 @@ if [ -s "$OUT/input.txt" ]; then
   echo "key layouts: $(awk '
     /^    -?[0-9]+: / { sub(/^ +-?[0-9]+: /, ""); sub(/ \(aka .*/, ""); name = $0 }
     /KeyLayoutFile: ./ { sub(/.*KeyLayoutFile: /, ""); printf "%s%s %s", (n++ ? ", " : ""), name, $0 }' "$OUT/input.txt")"
+  # The buttons as the kernel reported them (struct input_event: seconds, microseconds, type and
+  # code, value; EV_KEY is type 1, value 1 a press, 0 a release), with the longest press.
+  for b in cpcap-key sholes-keypad hs-key; do
+    [ -s "$OUT/keys-$b.bin" ] || continue
+    echo "buttons, $b: $(od -An -v -tu4 -w16 "$OUT/keys-$b.bin" | awk '
+      { type = $3 % 65536; code = int($3 / 65536); t = $1 + $2 / 1e6 }
+      type == 1 && $4 == 1 { n[code]++; down[code] = t }
+      type == 1 && $4 == 0 && (code in down) { h = t - down[code]; if (h > held[code]) held[code] = h }
+      END { for (c in n) printf "%s%d pressed %d times, held up to %.2f s", (k++ ? "; " : ""), c, n[c], held[c] }')"
+  done
+  # And as Android dispatched them: scan code and the key code the layout gave it.
+  echo "keys Android dispatched (scan code -> key code): $(cat "$OUT"/live/*-keys.txt "$OUT/input.txt" 2>/dev/null |
+    grep -o 'KeyEvent(deviceId=[-0-9]*, source=0x[0-9a-f]*, action=0, [^)]*' |
+    sed -E 's/.*keyCode=([0-9]+), scanCode=([0-9]+).*/\2 \1/' | sort -k1,1n -k2,2n -u | awk '
+      BEGIN { split("3 HOME 4 BACK 24 VOLUME_UP 25 VOLUME_DOWN 26 POWER 79 HEADSETHOOK 82 MENU 85 MEDIA_PLAY_PAUSE 224 WAKEUP", a, " ")
+              for (i = 1; i < 18; i += 2) name[a[i]] = a[i + 1] }
+      { printf "%s%d -> %d %s", (n++ ? ", " : ""), $1, $2, name[$2] }')"
 fi
 
 # ── 6. home ─────────────────────────────────────────────────────────────────

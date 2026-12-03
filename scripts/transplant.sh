@@ -59,9 +59,11 @@ docker_run --rm -v "$(hostpath "$OUTDIR"):/work" "$TOOLS_IMG" bash -c "
   e2fsck -fn /work/$OUTNAME" || die "debugfs or e2fsck reported a problem"
 
 # Every removed path must be gone, every copy must be identical to its source and not empty,
-# and a patched file must differ from the donor's in the patched bytes and nowhere else.
+# and a patched file must differ from the donor's in the patched bytes and nowhere else (with
+# several patch lines for one file: in the bytes of all of them).
 EMPTY_MD5=d41d8cd98f00b204e9800998ecf8427e
 bad=0
+declare -A WANT=()
 while read -r cmd a b c d; do
   case "$cmd" in
     rm)
@@ -73,22 +75,25 @@ while read -r cmd a b c d; do
         warn "copy failed: $a -> $b"; bad=1
       fi ;;
     patch)
-      rm -f "$TMP/before" "$TMP/after"
-      "$PY" "$EXT4" extract "$(hostpath "$DONOR")" "${a#/}" "$(hostpath "$TMP/before")" >/dev/null 2>&1
-      "$PY" "$EXT4" extract "$IMG" "${a#/}" "$(hostpath "$TMP/after")" >/dev/null 2>&1
       # what cmp -l prints for the bytes that change: position counted from 1, old and new in octal
-      want=""; i=0
+      i=0
       while [ "$i" -lt "${#c}" ]; do
         o=$(( 16#${c:i:2} )); n=$(( 16#${d:i:2} ))
-        [ "$o" = "$n" ] || want="$want$(printf '%d %o %o' $(( b + i / 2 + 1 )) "$o" "$n")"$'\n'
+        [ "$o" = "$n" ] || WANT[$a]+="$(printf '%d %o %o' $(( b + i / 2 + 1 )) "$o" "$n")"$'\n'
         i=$(( i + 2 ))
-      done
-      got="$(cmp -l "$TMP/before" "$TMP/after" 2>/dev/null | awk '{ print $1, $2, $3 }')"
-      if [ ! -s "$TMP/before" ] || [ ! -s "$TMP/after" ] || [ "$got"$'\n' != "$want" ]; then
-        warn "patch not applied as written: $a"; bad=1
-      fi ;;
+      done ;;
   esac
 done < <(recipe)
+for a in "${!WANT[@]}"; do
+  rm -f "$TMP/before" "$TMP/after"
+  "$PY" "$EXT4" extract "$(hostpath "$DONOR")" "${a#/}" "$(hostpath "$TMP/before")" >/dev/null 2>&1
+  "$PY" "$EXT4" extract "$IMG" "${a#/}" "$(hostpath "$TMP/after")" >/dev/null 2>&1
+  want="$(printf '%s' "${WANT[$a]}" | sort -n)"
+  got="$(cmp -l "$TMP/before" "$TMP/after" 2>/dev/null | awk '{ print $1, $2, $3 }')"
+  if [ ! -s "$TMP/before" ] || [ ! -s "$TMP/after" ] || [ "$got" != "$want" ]; then
+    warn "patch not applied as written: $a"; bad=1
+  fi
+done
 rm -f "$OUTDIR/$OUTNAME.debugfs"
 [ "$bad" = 0 ] || die "the recipe was not fully applied"
 ok "built $OUT"

@@ -17,3 +17,10 @@ persist.sys.usb.config=adb
 # is set: MediaPlayer's audio output then keeps more buffers, and the software video renderer
 # draws RGB565 instead of YV12.
 ro.kernel.qemu=0
+#
+# The screen's density. The panel has 220x176 pixels on 1.6 inches, about 176 per inch. The
+# Moto 360's value, 213 in its build.prop, made that 165x132 dp, less than any watch Android Wear
+# was laid out for, and cut text and dialogs at the edges (ninth attempt). 160 makes it 220x176
+# dp. The stock firmware runs its own interface at 120. A ro. property keeps the first value it
+# is given, and init reads this file before /system/build.prop.
+ro.sf.lcd_density=160

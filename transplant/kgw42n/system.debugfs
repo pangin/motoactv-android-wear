@@ -21,15 +21,36 @@ copy /lib/egl/libGLES_android.so /lib/egl/libGLES_soft.so
 # itself defaults to and what the emulator runs with. The instruction is "movs r1, #3" (03 21).
 patch /lib/libsurfaceflinger.so 0x1d22a 0321 0221
 
+# The screen's shape. framework-res.apk carries two Moto 360 settings that do not fit this
+# rectangular panel: config_windowIsRound true, which apps read through WindowInsets.isRound()
+# and answer with layouts that keep clear of a circle's edge, and, in the watch themes
+# Theme.Micro and Theme.Micro.Light, windowOutsetBottom 30 px: windows reach 30 px below the
+# screen, under the flat part of the Moto 360's panel. Here they cut the bottom of every screen
+# (ninth attempt). Both become 0. resources.arsc is stored in the APK without compression, so the
+# values are changed where they lie (value offset in resources.arsc + 0x3953d0, where the entry's
+# data begins), and the entry's CRC-32 with them, in the local header and in the central
+# directory. Android 4.4 checks only the AndroidManifest.xml of a package on the system image
+# against its signature, and that file is not touched.
+patch /framework/framework-res.apk 0x888054 001e0000 00000000
+patch /framework/framework-res.apk 0x888100 001e0000 00000000
+patch /framework/framework-res.apk 0xaae5ec ffffffff 00000000
+patch /framework/framework-res.apk 0x3953b1 ad00ce6e 59607272
+patch /framework/framework-res.apk 0xb0e227 ad00ce6e 59607272
+
 # The hardware composer only reads vsync from a sysfs file the 2.6.32 display driver lacks.
 rm /lib/hw/hwcomposer.minnow.so
 
-# Moto 360 hardware this watch does not have: sensor hub, DSP audio, LEDs, power hints.
-# audio.primary.default and power.default take over; there is no lights module at all.
+# Moto 360 hardware this watch does not have: sensor hub, DSP audio, power hints.
+# audio.primary.default and power.default take over.
 rm /lib/hw/sensors.minnow.so
 rm /lib/hw/audio.primary.minnow.so
-rm /lib/hw/lights.minnow.so
 rm /lib/hw/power.minnow.so
+
+# lights.minnow.so stays. Its one light is the backlight, which it sets by writing 0 to 255 to
+# /sys/class/leds/lcd-backlight/brightness: the node the MOTOACTV's kernel has as well, with the
+# same range, and the donor's init.rc hands it to the system user. Without a lights module
+# Android could not turn the backlight off: the screen went dark with the backlight at 255
+# (ninth attempt).
 
 # These address the donor's partitions by number. On this watch the same numbers are other
 # partitions, so they must not exist, even though no init script here starts them.

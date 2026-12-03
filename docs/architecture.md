@@ -134,10 +134,10 @@ From the donor image, per rung:
 
 | Keep | Replace or remove | Add |
 |---|---|---|
-| framework, Wear framework, home app, system apps | everything under `hw/` for the donor board: sensors, lights, power, audio | MOTOACTV hardware libraries built against the same Android release |
+| framework, Wear framework, home app, system apps; a donor hardware module where it drives an interface this kernel has as well (rung 1: the lights module, for `/sys/class/leds/lcd-backlight`) | everything else under `hw/` for the donor board: sensors, power, audio | MOTOACTV hardware libraries built against the same Android release |
 | Dalvik/ART, bionic, system daemons | GPU libraries (plan A) | `init` scripts, `fstab`, `ueventd` rules for this board |
 | | sensor hub, voice and Wi-Fi firmware of the donor | input device configuration for the touch controller and keys |
-| | features the watch lacks, in the permissions files (microphone, gyroscope, heart rate) | display density and screen shape overrides for 220×176 |
+| | features the watch lacks, in the permissions files (microphone, gyroscope, heart rate) | display density and screen shape overrides for 220×176 (rung 1: `ro.sf.lcd_density` in the ramdisk, `config_windowIsRound` and the watch themes' `windowOutsetBottom` in `framework-res.apk`) |
 
 The ramdisk is built here. Its `init` must tolerate a kernel without SELinux. For the 4.4W rungs
 the donor's own release `init` is expected to: it carries the code that skips SELinux when
