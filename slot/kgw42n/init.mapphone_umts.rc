@@ -97,6 +97,20 @@ service keylog /system/bin/sh -c "for e in /sys/class/input/event*; do n=$(cat $
     group input
     oneshot
 
+# For development: root for a test. The donor is a user build, whose adbd always runs as shell,
+# and some things only root may do (the package manager refuses a shell that disables a system
+# package). "setprop debug.actv.root 1" makes init run /data/local/tmp/actv-root.sh once as
+# root; a shell may set debug.* properties, and only adb's shell can write that directory, so
+# this gives adb what "adb root" gives it on a debug build. Set the property to 0 before asking
+# again. An image that stays on a watch should be built without these lines.
+service actv-root /system/bin/sh /data/local/tmp/actv-root.sh
+    class main
+    disabled
+    oneshot
+
+on property:debug.actv.root=1
+    start actv-root
+
 # USB mode for adb, and the way home: restart into the stock firmware after 7 minutes unless
 # /tmp/stay exists (see slot/slotguard). Independent of /system.
 service slotguard /sbin/slotguard 420
