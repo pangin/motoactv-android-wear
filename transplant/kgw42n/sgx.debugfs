@@ -18,6 +18,21 @@
 # the PowerVR drivers would never be loaded.
 rm /lib/egl/libGLES_soft.so
 
+# The format of a window's buffers. Android 4.4's eglCreateWindowSurface sets it before it calls
+# the driver: RGBA_8888 for a config with alpha, else RGBX_8888 or RGB_565 by the colour depth.
+# Only a build with WORKAROUND_BUG_10194508 takes the config's own EGL_NATIVE_VISUAL_ID, which
+# is what this generation of PowerVR libraries needs: Android's makefile sets it for omap4, the
+# Defy's CyanogenMod 11 configuration for everything, the Moto 360 build not at all. With the
+# donor's libEGL.so SurfaceFlinger got no surface for the framebuffer's window, whose config is
+# the framebuffer's BGRA_8888 (twenty-second attempt). Two changes in that function give this
+# library the workaround's behaviour:
+#   0xe75e  movw r2, #0x3021 (EGL_ALPHA_SIZE)  ->  movw r2, #0x302e (EGL_NATIVE_VISUAL_ID)
+#   0xe76c  ldr r1, [sp, #0x10]; cmp r1, #0; bgt 0xe7c0 (alpha: format 1)
+#       ->  ldr.w sl, [sp, #0x10]; b 0xe7c4 (the format is the value just read)
+# The value is 0 where the driver does not answer, and a format of 0 leaves the window's own.
+patch /lib/libEGL.so 0xe75e 43f22102 43f22e02
+patch /lib/libEGL.so 0xe76c 0499002926dc ddf810a028e0
+
 rm /lib/libIMGegl.so
 rm /lib/libPVRScopeServices.so
 rm /lib/libglslcompiler.so
