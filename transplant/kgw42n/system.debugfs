@@ -72,6 +72,12 @@ mkdir /etc/mspfirmware
 stock /etc/mspfirmware/mspfirmware.bin /etc/mspfirmware/mspfirmware.bin 0644 0 0
 stock /etc/mspfirmware/version.txt /etc/mspfirmware/version.txt 0644 0 0
 
+# The sensor module of the watch's own firmware, under the name Android looks for first here
+# (sensors.<ro.hardware>.so; the stock firmware finds it by ro.product.board, G2). It is an
+# Android 2.3 module: an accelerometer in the MSP430, compass, proximity and light sensors.
+# Everything it imports is exported by this image's libc, liblog and libstdc++.
+stock /lib/hw/sensors.G2.so /lib/hw/sensors.mapphone_umts.so 0644 0 0
+
 # lights.minnow.so stays. Its one light is the backlight, which it sets by writing 0 to 255 to
 # /sys/class/leds/lcd-backlight/brightness: the node the MOTOACTV's kernel has as well, with the
 # same range, and the donor's init.rc hands it to the system user. Without a lights module

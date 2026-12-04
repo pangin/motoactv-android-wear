@@ -52,7 +52,8 @@ SourceForge by hand.
 ## Patches
 
 `kernel/patches/g2/` is applied to a hard-linked copy of `g2-merged` called `g2-wear`
-(`kernel/fetch-sources.sh g2-wear`). Every variant except `stock` builds from it.
+(`kernel/fetch-sources.sh g2-wear`), after the directories listed in `patches/g2/imports` have
+been replaced by those of another fetched tree. Every variant except `stock` builds from it.
 
 | Patch | Why |
 |---|---|
@@ -61,6 +62,7 @@ SourceForge by hand.
 | [`0003-evdev-answer-EVIOCGABS-in-both-numberings.patch`](patches/g2/0003-evdev-answer-EVIOCGABS-in-both-numberings.patch) | Motorola raised `ABS_MAX` to 0x7f, which moves the ioctl `EVIOCGABS` from `0x40 + abs` to `0x80 + abs`. Android 4.4 asks with the mainline numbers, got `EINVAL` for every axis and disabled the touch screen. evdev now answers both numberings. |
 | [`0004-cyttsp3-leave-lifted-contacts-out.patch`](patches/g2/0004-cyttsp3-leave-lifted-contacts-out.patch) | The touch screen's driver reported a lift as the finger once more with `ABS_MT_TOUCH_MAJOR` 0, which Android 2.x reads as a lift and Android 4.x as a finger still down. A lifted finger is now left out of its frame; a frame without contacts gets the `SYN_MT_REPORT` that keeps the input core from dropping it. |
 | [`0005-ti-st-shared-transport-for-wl1271.patch`](patches/g2/0005-ti-st-shared-transport-for-wl1271.patch) | Android 4.4's Bluetooth stack reaches a TI chip through `/dev/hci_tty` of TI's shared transport driver, which Motorola's kernel lacks (the stock firmware ran BlueZ over `hciattach`). The driver comes from the Motorola Defy's community kernel of the same lineage (TI, GPL-2.0), with one change: its probe goes on without debugfs, which this kernel is built without. `NR_LDISCS` goes to 30 for its line discipline, and the board file registers the `kim` device on `/dev/ttyS1` at 3,000,000 baud, with the chip enable `bt_reset_b`, instead of `wl127x-rfkill`. The board file also gives `kim` suspend and resume callbacks that do nothing: without them a bound `kim` fails every suspend of the system. Turned on by `CONFIG_TI_ST` and `CONFIG_ST_HCI` in `wear-4.4.fragment`. |
+| [`0006-pvr-the-defy-s-1.10-driver.patch`](patches/g2/0006-pvr-the-defy-s-1.10-driver.patch) | The PowerVR driver of `g2-wear` is not the MOTOACTV's 1.6.16.4061 but the Motorola Defy kernel's 1.10 (MAIN@956079): the directory `drivers/gpu/pvr` is copied from the `defy` tree before the patches are applied, as [`patches/g2/imports`](patches/g2/imports) says. PowerVR userspace only works with a kernel driver of its own build, and the libraries Android 4.4 can use on this watch are built for that one. The patch is the one change the driver needs to build here: a define that makes its display glue include `plat/vrfb.h`. `CONFIG_GPU_CONTROL`, an extra of the Defy's kernel, is off in `wear-4.4.fragment`. Builds (#10); not yet run on the watch. |
 
 ## Status
 

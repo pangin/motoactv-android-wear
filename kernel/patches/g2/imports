@@ -1,0 +1,8 @@
+# Directories of the g2-wear tree that are taken whole from another tree of
+# kernel/fetch-sources.sh before the patches are applied: <tree> <path>.
+#
+# The PowerVR kernel driver of the Motorola Defy's kernel (1.10, MAIN@956079), in place of the
+# MOTOACTV's 1.6.16.4061. PowerVR userspace only works with a kernel driver of its own build,
+# and the libraries Android 4.4 can use here are built for this one (docs/architecture.md,
+# section 4, plan A). Patch 0006 adapts it to this tree.
+defy drivers/gpu/pvr

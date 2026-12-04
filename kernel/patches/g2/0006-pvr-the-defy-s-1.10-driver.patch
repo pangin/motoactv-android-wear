@@ -1,0 +1,25 @@
+pvr: the Defy's 1.10 driver in the MOTOACTV tree
+
+drivers/gpu/pvr of this tree is the Motorola Defy kernel's (Quarx2k/jordan-kernel, branch
+AeroKernel: PowerVR DDK 1.10, MAIN@956079), copied over the MOTOACTV's 1.6.16.4061 before
+the patches are applied (kernel/patches/g2/imports). Both kernels are Motorola's 2.6.32.9 for
+the same SoC, and the driver builds here with one change:
+
+omaplfb_linux.c includes drivers/video/omap2/omapfb/omapfb.h, whose struct omapfb_info holds a
+struct vrfb. The driver includes plat/vrfb.h for it only from Linux 2.6.34 on; its own
+comment says the Sholes 2.6.32 tree, of this tree's lineage, needs it too. The define that
+turns the include on is added to the driver's flags.
+
+Why: PowerVR userspace libraries only work with a kernel driver of exactly their build. The
+libraries Android 4.4 can load on this watch are the Defy's, built for 1.10@956079.
+
+diff -urN a/drivers/gpu/pvr/Makefile b/drivers/gpu/pvr/Makefile
+--- a/drivers/gpu/pvr/Makefile	2026-12-04 19:08:57.105597000 +0900
++++ b/drivers/gpu/pvr/Makefile	2026-12-04 19:09:00.189173100 +0900
+@@ -162,3 +162,6 @@
+ obj-$(CONFIG_SGX_PDUMP) 	+= dbgdrv.o
+ obj-$(CONFIG_GPU_CONTROL)	+= omap3/gpu_control.o
+ 
++
++# MOTOACTV: omapfb.h of this tree needs plat/vrfb.h first (the driver only assumes so from 2.6.34 on)
++ccflags-y += -DPVR_OMAPFB3_NEEDS_PLAT_VRFB_H

@@ -25,6 +25,10 @@ CONFIG_DEBUG_USER=y
 CONFIG_TI_ST=y
 CONFIG_ST_HCI=y
 
+# The PowerVR driver of the g2-wear tree is the Defy's 1.10 (kernel/patches/g2/imports).
+# GPU_CONTROL is an extra of the Defy's kernel, on by default, that this port does not use.
+# CONFIG_GPU_CONTROL is not set
+
 # Built from the g2-wear tree (kernel/patches/g2), which also turns on the CP15 thread register
 # (HAS_TLS_REG). That one has no prompt and cannot be set here.
 
