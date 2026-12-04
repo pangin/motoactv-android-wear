@@ -9,7 +9,10 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 > Its screens fit the panel, touch and all five buttons work, Android switches the backlight,
 > Bluetooth turns on under the watch's own name, data survives a restart, and the watch's own
 > battery daemon charges the battery while Wear runs. Android lists the watch's sensors through
-> its own sensor module. Next on this rung: pairing with a phone, sensor readings, the GPU.
+> its own sensor module. With a second recipe for the system image, SurfaceFlinger composes
+> through the GPU (the Motorola Defy's PowerVR 1.10 libraries over the same driver in the
+> kernel); that image has run once. Next on this rung: pairing with a phone, sensor readings,
+> the GPU image through a screen off and on.
 > The stock firmware stays untouched.
 > Installing and removing: [`docs/install.md`](docs/install.md).
 > Progress: [`rungs/`](rungs/).

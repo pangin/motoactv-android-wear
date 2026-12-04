@@ -137,6 +137,16 @@ Two ways to make both sides agree on a 2.6.32 kernel:
 Plan: A first, because it is the shortest path to pixels on rung 1. B is investigated in
 parallel, because rungs 4 and above cannot do without it unless the kernel changes to 3.10.
 
+Where A stands (rung 1, twentieth to twenty-fourth attempts): SurfaceFlinger of the 4.4W donor
+composes through the Defy's 1.10 libraries and the 1.10 driver in the kernel, and Android Wear
+starts. It took three things beyond the two halves of the driver: the framebuffer sized for
+three buffers in the 1.10 driver's layout (kernel patch 0007), `pvrsrvinit` started by the
+board file, and two changes in the donor's `libEGL.so` so that a window takes its config's
+format, which Android builds for this generation of PowerVR turn on at build time. The donor's
+SurfaceFlinger accepts the foreign gralloc as it is. Composition is OpenGL ES 1.1, and apps
+draw in software, as Android 4.4 has it on a low-memory device. Not yet tried: the screen going
+off and on, a suspend.
+
 ## 5. Userspace transplant (decided in outline)
 
 From the donor image, per rung:
