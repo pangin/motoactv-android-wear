@@ -5,14 +5,14 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 > **Status: rung 1, steps 1c to 1e.** Android Wear 4.4W (KGW42N, the Moto 360's first release)
 > starts completely on the MOTOACTV from the recovery slot: a kernel built here from Motorola's
 > source, with seven patches, runs the donor's system image, a file on the media partition, up to
-> the Wear setup screen, which SurfaceFlinger draws in software and the watch's panel shows.
+> the Wear home. SurfaceFlinger composes through the GPU: the Motorola Defy's PowerVR 1.10
+> libraries over the same driver in the kernel, with the colours right, which the software
+> drawing before it had exchanged. (Seen in snapshots of the framebuffer; the panel itself was
+> last looked at under the software drawing.)
 > Its screens fit the panel, touch and all five buttons work, Android switches the backlight,
 > Bluetooth turns on under the watch's own name, data survives a restart, and the watch's own
 > battery daemon charges the battery while Wear runs. Android lists the watch's sensors through
-> its own sensor module. With a second recipe for the system image, SurfaceFlinger composes
-> through the GPU (the Motorola Defy's PowerVR 1.10 libraries over the same driver in the
-> kernel); that image has run once. Next on this rung: pairing with a phone, sensor readings,
-> the GPU image through a screen off and on.
+> its own sensor module. Next on this rung: pairing with a phone, sensor readings.
 > The stock firmware stays untouched.
 > Installing and removing: [`docs/install.md`](docs/install.md).
 > Progress: [`rungs/`](rungs/).

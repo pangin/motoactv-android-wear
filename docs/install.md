@@ -21,7 +21,7 @@ firmware. A restart from the build leads back to the stock firmware.
 
 | Rung | Build | State of the installation |
 |---|---|---|
-| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`) unless `/tmp/stay` exists. Since the seventeenth attempt it charges the battery while it runs (the stock firmware's `battd`); before that it drained it, cable or not. adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
+| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`) unless `/tmp/stay` exists. Since the seventeenth attempt it charges the battery while it runs (the stock firmware's `battd`); before that it drained it, cable or not. Since the twenty-fifth attempt its system image is the one that draws through the GPU (both recipes of step 2 below); the first recipe's image alone, `system-sw.img`, is a complete image too, drawing in software with red and blue exchanged on the panel. adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
 
 A build whose rung has closed is left installed on the project's watch, gets a row here, and a
 package for the recovery.
@@ -38,10 +38,12 @@ package for the recovery.
   (from the backup of the system partition), the battery's calibration (from the backup of
   pds) and the recovery image whose header the slot image borrows.
 - On the PC: bash (Git Bash on Windows), `adb`, `python3`, Docker.
-- Firmware is not in this repository. The donor image is downloaded from a public archive, and
-  the rest comes from the watch itself: the backup above, and the Bluetooth chip's init
-  script. `P` below is the private working directory (`../actv-private` unless `ACTV_PRIVATE`
-  says otherwise), `K` the directory of the backup.
+- Firmware is not in this repository. The donor image is downloaded from a public archive, the
+  GPU's userspace libraries from a public repository (`scripts/fetch-sgx.sh`, by the table
+  [`../transplant/sgx-defy.tsv`](../transplant/sgx-defy.tsv)), and the rest comes from the
+  watch itself: the backup above, and the Bluetooth chip's init script. `P` below is the
+  private working directory (`../actv-private` unless `ACTV_PRIVATE` says otherwise), `K` the
+  directory of the backup.
 
 ## Over adb
 
@@ -55,9 +57,12 @@ P=../actv-private; B=KGW42N; K=$P/dumps/<your backup>
 scripts/fetch-donor.sh $B
 scripts/unpack-donor.py $P/donors/$B/factory.zip $P/donors/$B
 
-# 2. the system image: the donor's, with the recipe of the build applied; the recipe takes the
-#    battery daemon and the sensor processor's loader from the backup of the watch's system
-scripts/transplant.sh $P/donors/$B/system.img transplant/kgw42n/system.debugfs $P/transplanted/$B/system.img $K/mmcblk1p18.img
+# 2. the system image: the donor's, with the two recipes of the build applied. The first takes
+#    the battery daemon, the sensor processor's loader and the sensor module from the backup of
+#    the watch's system. The second puts in the GPU's userspace, which fetch-sgx.sh downloads
+scripts/transplant.sh $P/donors/$B/system.img transplant/kgw42n/system.debugfs $P/transplanted/$B/system-sw.img $K/mmcblk1p18.img
+scripts/fetch-sgx.sh
+scripts/transplant.sh $P/transplanted/$B/system-sw.img transplant/kgw42n/sgx.debugfs $P/transplanted/$B/system.img "" $P/vendor/sgx-defy
 
 # 3. an empty /data
 scripts/mkdata.sh $P/transplanted/$B/data.img
