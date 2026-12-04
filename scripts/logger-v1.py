@@ -88,14 +88,20 @@ def main():
     if not files:
         sys.exit(__doc__)
 
-    seen = set()
+    # The dumps overlap: each holds the whole buffer as it was. An entry is taken as often as
+    # the dump that holds the most copies of it has it, not once: this kernel's logger stamps
+    # entries with the time of the last timer tick, so a program that writes the same line
+    # twice within a tick leaves two entries that are equal in every byte.
+    emitted = {}
     merged = []
     for path in files:
         with open(path, "rb") as f:
             data = f.read()
+        here = {}
         for entry in entries(data):
-            if entry not in seen:
-                seen.add(entry)
+            here[entry] = here.get(entry, 0) + 1
+            if here[entry] > emitted.get(entry, 0):
+                emitted[entry] = here[entry]
                 merged.append(entry)
     merged.sort(key=lambda e: (e[0], e[1]))   # stable: equal times keep the order read
 

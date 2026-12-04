@@ -1,0 +1,24 @@
+# PowerVR SGX530 userspace libraries built for Android 4.3/4.4 against TI DDK 1.10: the set the
+# Motorola Defy (same SoC, same kernel lineage) ran CyanogenMod 11 with. Plan A of
+# docs/architecture.md section 4. Fetched by scripts/fetch-sgx.sh into the private area; never
+# stored in this repository.
+# repo:   Quarx2k/proprietary_vendor_motorola
+# commit: ad3fc0ba5ff0cc7973f649b4e6a1c04f7b77ccb1 (branch cm-11.0, 2014-10-07)
+# path:   jordan-common/ti_sgx_es5.x
+# name	bytes	git blob sha1
+gralloc.omap3.so	26544	ddb1b473f0dc7d930b8d87e4b0671aecbee9fc13
+libEGL_POWERVR_SGX530_125.so	9152	0823e927b291d7010e34797e3e751351bdb42d16
+libGLESv1_CM_POWERVR_SGX530_125.so	419020	bb30d9dfdcccd4809d2e4b4f80583ac70093f389
+libGLESv2_POWERVR_SGX530_125.so	361680	e3a64c00a72ff3dbbd90792846d05ae751014fa2
+libIMGegl.so	62648	fc6b7024243c58dde8484bf11fa068b926ce0246
+libPVRScopeServices.so	9192	3df0a814a012a0aa1b4cedc53b545ba214e71582
+libeglinfo.so	21628	7fa1371a49c43382a0e9d36f1421552040bd3d93
+libglslcompiler.so	259152	88492295a7f25437bb3178a5349ccc4c1aaf2e09
+libpvr2d.so	21472	338e1cbedd21ec33ce12776015c66554354d2d77
+libpvrANDROID_WSEGL.so	9340	21ee922f3db6d98f7cf572a2e662d73e1509b6ff
+libsrv_init.so	91104	5afdaa2d1f419423d212797f811f1bd6cde7ba67
+libsrv_um.so	156748	0940c8f1c6288f37073b7020c5e91be2b6466f7e
+libtestwrap.so	5088	4d4db567eb816e139403ab1afbd30ea776feb3d1
+libusc.so	844924	ed1f2c0030ba85ea469fca4df1ec89a5c00a5239
+pvrsrvctl	5416	0c34c865180656fea2a58468d6828f0b9a4486de
+pvrsrvinit	5312	bcfe92671d1660de1edbc0ac4b140a9cc7cb66df

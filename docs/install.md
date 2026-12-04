@@ -13,6 +13,7 @@
 | recovery partition (p13, "the slot") | the build's boot image: kernel and ramdisk | `scripts/slot-write.sh` |
 | media partition (p22), `actv-wear/<build>/system.img` | the donor's system image after the transplant, mounted read-only | `scripts/stage-system.sh` |
 | media partition (p22), `actv-wear/<build>/data.img` | the build's `/data`: an ext4 image, 512 MiB | `scripts/stage-data.sh` |
+| media partition (p22), `actv-wear/pds/battd/` | the unit's battery calibration, three files of 278 B together, copies taken from the backup of its pds partition; the battery daemon needs them to charge | `scripts/stage-batt.sh` |
 
 Nothing else is written. A normal power-on starts the stock firmware, as before. The installed
 build starts when the watch is started into the recovery: `adb reboot recovery` from the stock
@@ -20,7 +21,7 @@ firmware. A restart from the build leads back to the stock firmware.
 
 | Rung | Build | State of the installation |
 |---|---|---|
-| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`). It has to: while it runs the battery is drained, with the cable attached as without, and Android Wear shows 100 % regardless (sixteenth attempt). adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
+| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`) unless `/tmp/stay` exists. Since the seventeenth attempt it charges the battery while it runs (the stock firmware's `battd`); before that it drained it, cable or not. adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
 
 A build whose rung has closed is left installed on the project's watch, gets a row here, and a
 package for the recovery.
@@ -32,27 +33,31 @@ package for the recovery.
   [`safety.md`](safety.md).
 - The battery at 60 % or more.
 - `scripts/backup-partitions.sh`, once, and its result copied somewhere else. It is the only
-  copy of that watch's recovery partition, and `to-stock.sh` restores from it.
+  copy of that watch's recovery partition, and `to-stock.sh` restores from it. A build also
+  takes three things out of it: programs of the stock firmware that exist for this watch only
+  (from the backup of the system partition), the battery's calibration (from the backup of
+  pds) and the recovery image whose header the slot image borrows.
 - On the PC: bash (Git Bash on Windows), `adb`, `python3`, Docker.
 - Firmware is not in this repository. The donor image is downloaded from a public archive, and
-  two files come from the watch itself: the recovery image whose header the slot image borrows,
-  and the Bluetooth chip's init script. `P` below is the private working directory
-  (`../actv-private` unless `ACTV_PRIVATE` says otherwise).
+  the rest comes from the watch itself: the backup above, and the Bluetooth chip's init
+  script. `P` below is the private working directory (`../actv-private` unless `ACTV_PRIVATE`
+  says otherwise), `K` the directory of the backup.
 
 ## Over adb
 
 From the stock firmware, with the watch on USB. Each script checks what it needs and says what
-it does; none of them writes anything but the three places in the table above.
+it does; none of them writes anything but the places in the table above.
 
 ```bash
-P=../actv-private; B=KGW42N
+P=../actv-private; B=KGW42N; K=$P/dumps/<your backup>
 
 # 1. the donor: download, check, unpack
 scripts/fetch-donor.sh $B
 scripts/unpack-donor.py $P/donors/$B/factory.zip $P/donors/$B
 
-# 2. the system image: the donor's, with the recipe of the build applied
-scripts/transplant.sh $P/donors/$B/system.img transplant/kgw42n/system.debugfs $P/transplanted/$B/system.img
+# 2. the system image: the donor's, with the recipe of the build applied; the recipe takes the
+#    battery daemon and the sensor processor's loader from the backup of the watch's system
+scripts/transplant.sh $P/donors/$B/system.img transplant/kgw42n/system.debugfs $P/transplanted/$B/system.img $K/mmcblk1p18.img
 
 # 3. an empty /data
 scripts/mkdata.sh $P/transplanted/$B/data.img
@@ -64,7 +69,7 @@ slot/slotguard/build.sh $P/bin/slotguard
 
 # 5. two files from the watch: its recovery image, made reachable over adb, and the
 #    Bluetooth chip's init script
-slot/cwm-adb/build.sh $P/dumps/<your backup>/mmcblk1p13.img $P/slot-images/cwm-adb.img
+slot/cwm-adb/build.sh $K/mmcblk1p13.img $P/slot-images/cwm-adb.img
 adb pull /system/etc/firmware/wl1271.bin $P/work/bt/stock-wl1271.bin
 scripts/hci2bts.py $P/work/bt/stock-wl1271.bin $P/work/bt/wl1271.bts
 
@@ -72,9 +77,10 @@ scripts/hci2bts.py $P/work/bt/stock-wl1271.bin $P/work/bt/wl1271.bts
 slot/kgw42n/build.sh $P/slot-images/cwm-adb.img $P/donors/$B/boot.img \
     $P/kernels/wear-4.4/zImage $P/bin/slotguard $P/slot-images/kgw42n.img $P/work/bt/wl1271.bts
 
-# 7. onto the watch: two files, then the slot
+# 7. onto the watch: the files, then the slot
 scripts/stage-system.sh $P/transplanted/$B/system.img $B      # 256 MiB, about 3 minutes
 scripts/stage-data.sh   $P/transplanted/$B/data.img   $B      # never replaces an existing one
+scripts/stage-batt.sh   $K/mmcblk1p6.img                      # the battery's calibration, from the pds backup
 scripts/slot-write.sh   $P/slot-images/kgw42n.img             # keeps what the slot held before
 
 # 8. start it

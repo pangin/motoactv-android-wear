@@ -54,6 +54,24 @@ rm /lib/hw/sensors.minnow.so
 rm /lib/hw/audio.primary.minnow.so
 rm /lib/hw/power.minnow.so
 
+# Charging. On this watch neither the kernel nor the Moto 360's healthd programs the charger:
+# the stock firmware's battd does, and it also hands the battery driver the level, voltage and
+# temperature that Android reads (sixteenth attempt: without it the charge current is 0, the
+# battery is drained on the cable, and Android is shown 100 %). The watch's own program is run
+# as it is. Everything it imports is exported by this image's libc, liblog and
+# libhardware_legacy. The slot's board file starts it and gives it its device nodes, its
+# socket and this unit's calibration files.
+stock /bin/battd /bin/battd 0755 0 2000
+
+# The sensor processor, an MSP430 behind /dev/msp430. It keeps no program: the stock firmware's
+# init runs "msp430 boot" at every start, which erases the chip and loads this firmware into it
+# (thirteenth attempt). Without that the chip answers nothing, and the kernel logs
+# "msp430: write error" whenever the screen goes on or off.
+stock /bin/msp430 /bin/msp430 0755 0 2000
+mkdir /etc/mspfirmware
+stock /etc/mspfirmware/mspfirmware.bin /etc/mspfirmware/mspfirmware.bin 0644 0 0
+stock /etc/mspfirmware/version.txt /etc/mspfirmware/version.txt 0644 0 0
+
 # lights.minnow.so stays. Its one light is the backlight, which it sets by writing 0 to 255 to
 # /sys/class/leds/lcd-backlight/brightness: the node the MOTOACTV's kernel has as well, with the
 # same range, and the donor's init.rc hands it to the system user. Without a lights module

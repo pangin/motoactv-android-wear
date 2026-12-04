@@ -9,6 +9,7 @@
 on init
     mkdir /mnt/media 0700 root root
     mkdir /tmp 0755 root root
+    mkdir /pds 0775 system system
 
 on fs
     # 1777: the donor is a user build, its adbd runs as shell and must be able to create /tmp/stay
@@ -22,6 +23,25 @@ on fs
     mount tmpfs tmpfs /data mode=0771,uid=1000,gid=1000
     mount ext4 loop@/mnt/media/actv-wear/KGW42N/data.img /data noatime nosuid nodev
     mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001
+
+    # The battery's calibration for battd, where it looks for it: /pds/public/battd/. The stock
+    # firmware has the pds partition there, which holds everything particular to the unit. Here
+    # it is RAM, and the three files are copies that scripts/stage-batt.sh took out of a backup
+    # of that partition and put on the media partition; the partition itself is left alone.
+    # 9000 is the stock firmware's mot_accy, the user battd changes to; Android 4.4 has no name
+    # for it.
+    mount tmpfs tmpfs /pds mode=0775,uid=1000,gid=1000,size=64k
+    mkdir /pds/public 0775 system shell
+    mkdir /pds/public/battd 0750 9000 9000
+    copy /mnt/media/actv-wear/pds/battd/batt_tuning_data /pds/public/battd/batt_tuning_data
+    copy /mnt/media/actv-wear/pds/battd/batt_phasing_data /pds/public/battd/batt_phasing_data
+    copy /mnt/media/actv-wear/pds/battd/batt_offset_data /pds/public/battd/batt_offset_data
+    chown 9000 9000 /pds/public/battd/batt_tuning_data
+    chown 9000 9000 /pds/public/battd/batt_phasing_data
+    chown 9000 9000 /pds/public/battd/batt_offset_data
+    chmod 0660 /pds/public/battd/batt_tuning_data
+    chmod 0660 /pds/public/battd/batt_phasing_data
+    chmod 0660 /pds/public/battd/batt_offset_data
 
     # External storage as the Moto 360 sets it up (its init.minnow.rc, which this file replaces):
     # emulated, a FUSE view of /data/media, so here in RAM like the rest of /data. The variables
@@ -60,6 +80,23 @@ on post-fs-data
     # transport on it (kernel patch 0005), as the Moto 360 does with its ttyO1.
     chmod 0660 /dev/ttyS1
     chown bluetooth net_bt_stack /dev/ttyS1
+    # battd: where it keeps the coulomb counter's state between starts, the three nodes of the
+    # power management chip (9001 is the stock firmware's mot_pwric; ueventd in Android 4.4
+    # takes names only, so the nodes are handed over here), and the charge LED, all as the
+    # stock firmware's init sets them.
+    mkdir /data/battd 0770 9000 9000
+    chown root 9001 /dev/cpcap
+    chown root 9001 /dev/cpcap_batt
+    chown root 9001 /dev/cpcap_uc
+    chmod 0660 /dev/cpcap
+    chmod 0660 /dev/cpcap_batt
+    chmod 0660 /dev/cpcap_uc
+    chown system system /sys/class/leds/cpcap-chrg-led/brightness
+    chmod 0777 /sys/class/leds/cpcap-chrg-led/brightness
+    # The sensor processor's node, as the stock firmware's init hands it out (compass is a group
+    # of system_server in Android 4.4 as in 2.3).
+    chown compass compass /dev/msp430
+    chmod 0660 /dev/msp430
 
 on boot
     start adbd
@@ -79,6 +116,28 @@ service uim /system/bin/uim-sysfs
 # The FUSE daemon behind /mnt/shell/emulated, as on the Moto 360 (1023 is media_rw).
 service sdcard /system/bin/sdcard -u 1023 -g 1023 -l /data/media /mnt/shell/emulated
     class main
+
+# Charging and the battery's readings: the stock firmware's battery daemon, taken from the
+# watch's own system image by the transplant recipe, started as the stock firmware starts it.
+# It begins as root and changes to user 9000 itself (seen under the stock firmware: uid and gid
+# 9000, group 9001, one capability kept). It programs the charger in the power management chip
+# and hands the kernel's battery driver the values Android then reads from
+# /sys/class/power_supply/battery.
+service battd /system/bin/battd
+    class main
+    socket battdsock stream 0660 9000 9000
+    user root
+    group 9000 9001
+    oneshot
+
+# The sensor processor (MSP430) keeps no program of its own. The stock firmware's init runs
+# this at every start: it puts the chip into its boot loader, erases it, writes
+# /system/etc/mspfirmware/mspfirmware.bin into it (about 4.5 s) and starts it. Program and
+# firmware are the watch's own, put into the system image by the transplant recipe. A run that
+# is cut short leaves the chip erased until the next start of either system does it again.
+service msp430 /system/bin/msp430 boot
+    class main
+    oneshot
 
 # For the tests: everything the touch screen's driver reports, with the kernel's timestamps,
 # whether Android accepts the device or not. scripts/slot-test.sh collects /tmp/touch.txt.

@@ -57,7 +57,7 @@ ClockworkMod image that was already in the slot (2026-12-03, bootloader MBM 03.1
 | How large an image does the bootloader load from the slot? | Not measured. The author of the ClockworkMod port reported that images above about 3.66 MB do not boot; the working image is 3,596,288 B. Until measured, that is the budget for kernel plus ramdisk. |
 | Is there a way to talk to the slot over USB? | Yes, once the image selects a USB mode itself. The original ClockworkMod image never does (two dead lines in its `init.rc`), so the watch stays off the bus. With the mode the stock firmware uses, `eth_adb`, written to `/dev/usb_device_mode`, `adb` reaches a root shell 32 s after `adb reboot recovery`. See [`../slot/`](../slot/). |
 | Which kernel command line does the slot get? | The one stored in the boot image header. The bootloader appends `androidboot.mode=…` and nothing else; its own default (partition names, serial number) is only used when the header's is empty. |
-| Does the watch charge while the slot runs? | No, and it is drained with the cable attached (measured, sixteenth attempt of rung 1): the charger's current is set by the stock firmware's `battd`, not by the kernel, and without it the current is 0. The battery's readings come from `battd` too; without it the system sees 100 %. Sessions in the slot are kept short. |
+| Does the watch charge while the slot runs? | Only when the image runs the stock firmware's `battd`: the charger's current is set by that program, not by the kernel, and the battery's readings come from it too. With it, as in the rung 1 images since the seventeenth attempt, the charger is programmed as under the stock firmware and Android sees measured values. Without it, as in the earlier images, the current is 0, the battery is drained with the cable attached, and the system sees 100 % (sixteenth attempt). The recovery image `cwm-adb` runs no `battd` either (not measured there): sessions in it are kept short. |
 
 The unmeasured rows decide how risky a kernel of our own in the slot is. They can now be measured
 from a position of safety: the slot holds an image that boots, gives a root shell over USB, and
@@ -130,7 +130,7 @@ Two ways to make both sides agree on a 2.6.32 kernel:
 |---|---|---|
 | Kernel | take the 1.10 driver from the Defy tree; same lineage, already 2.6.32.9 | backport the 1.12 driver and the sync framework from the donor's 3.10 tree |
 | Userspace | replace the donor's GPU libraries with the 1.10 set for Android 4.3/4.4 | keep the donor's GPU libraries untouched |
-| Evidence | the Defy's vendor tree (`Quarx2k/proprietary_vendor_motorola`) ships TI's `gfx_rel_es5.x` set in its Android 4.4 branch and a `ti_sgx_1.10` set in its Android 5.0 branch; version strings still to be read from the libraries | none yet |
+| Evidence | the Defy's vendor tree (`Quarx2k/proprietary_vendor_motorola`) ships TI's `gfx_rel_es5.x` set in its Android 4.4 branch and a `ti_sgx_1.10` set in its Android 5.0 branch; the 4.4 set's libraries name build 1.10@956079, the Defy kernel driver's (read, eighteenth attempt of rung 1) | none yet |
 | Cost | the donor's SurfaceFlinger has to accept a foreign gralloc; no hardware composer | a kernel backport from 3.10 to 2.6.32 |
 | Carries to later rungs | possibly to Android 5.0, since the Defy used it there; nothing is known for 5.1 and 6.0 | yes, up to rung 7; rung 8 needs `MOT_BUILD=4` |
 

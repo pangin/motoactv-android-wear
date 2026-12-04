@@ -7,8 +7,9 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 > source, with five patches, runs the donor's system image, a file on the media partition, up to
 > the Wear setup screen, which SurfaceFlinger draws in software and the watch's panel shows.
 > Its screens fit the panel, touch and all five buttons work, Android switches the backlight,
-> Bluetooth turns on under the watch's own name, and data survives a restart. Next on this
-> rung: pairing with a phone, sensors, charging, the GPU. The stock firmware stays untouched.
+> Bluetooth turns on under the watch's own name, data survives a restart, and the watch's own
+> battery daemon charges the battery while Wear runs. Next on this rung: pairing with a phone,
+> a sensor module, the GPU. The stock firmware stays untouched.
 > Installing and removing: [`docs/install.md`](docs/install.md).
 > Progress: [`rungs/`](rungs/).
 

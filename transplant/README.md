@@ -6,7 +6,7 @@ runs on the MOTOACTV, and records every change as a line someone can read and qu
 ```
 scripts/fetch-donor.sh KGW42N                                   # download, check the MD5
 scripts/unpack-donor.py <factory zip> <dir>                     # boot.img, recovery.img, system.img
-scripts/transplant.sh <dir>/system.img transplant/kgw42n/system.debugfs <output>
+scripts/transplant.sh <dir>/system.img transplant/kgw42n/system.debugfs <output> <backup>/mmcblk1p18.img
 scripts/stage-system.sh <output> KGW42N                         # onto the media partition of the watch
 ```
 
@@ -17,6 +17,12 @@ script checks that every removed path is gone and that `e2fsck` finds the file s
 Besides debugfs's own commands a recipe may say
 
 - `copy <path> <new path>` to duplicate a file inside the image;
+- `stock <path in the stock image> <path> <mode> <uid> <gid>` to take a file from the watch's
+  own firmware: the backup of its system partition (`mmcblk1p18.img` of
+  `scripts/backup-partitions.sh`), named as the fourth argument of `scripts/transplant.sh`.
+  This is how programs that only exist for this watch get into a donor image (its battery
+  daemon, the loader of its sensor processor) without being stored here. Afterwards the file
+  is compared with the backup's, mode and owner included;
 - `patch <path> <offset> <old hex> <new hex>` to replace bytes of a file. `scripts/ext4.py patch`
   writes them where the file's data is stored, and only if the old bytes are found there, so the
   inode, its times and its attributes stay as they are. Afterwards the file is compared with the
@@ -25,10 +31,10 @@ Besides debugfs's own commands a recipe may say
   disassembler; for the Java code in the `.odex` files, `scripts/dexrefs.py`) is in the log of
   the rung.
 
-Adding files from outside (hardware modules for this watch, configuration) will use `write`
-lines with files built or written in this repository; files that belong to Motorola or Google
-are never stored here.
+Adding files written or built in this repository (hardware modules for this watch,
+configuration) will use `write` lines; files that belong to Motorola or Google are never
+stored here.
 
 | Recipe | For | Changes |
 |---|---|---|
-| [`kgw42n/system.debugfs`](kgw42n/system.debugfs) | rung 1: the donor userspace with software drawing | 10 files removed: PowerVR 1.12 libraries, the Moto 360 hardware composer and hardware modules, two programs that address the donor's partitions by number. The lights module stays: it drives the backlight node the MOTOACTV's kernel has too. The software renderer copied to `libGLES_soft.so`, a name Android 4.4's EGL loader accepts. One byte of `libsurfaceflinger.so` patched: two frame buffers instead of three, which is all `gralloc.default` can give (on the watch since the fifth 1b attempt: SurfaceFlinger then runs for a whole test). Three values in `framework-res.apk`'s `resources.arsc`, with the entry's CRC-32: a rectangular screen instead of a round one, no window outset below it (prepared after the ninth attempt). Both copies of the name `Moto 360` in `bluetooth.default.so` become `MOTOACTV`: the Bluetooth stack's default name, compiled in (on the watch in the twelfth attempt) |
+| [`kgw42n/system.debugfs`](kgw42n/system.debugfs) | rung 1: the donor userspace with software drawing | 10 files removed: PowerVR 1.12 libraries, the Moto 360 hardware composer and hardware modules, two programs that address the donor's partitions by number. The lights module stays: it drives the backlight node the MOTOACTV's kernel has too. The software renderer copied to `libGLES_soft.so`, a name Android 4.4's EGL loader accepts. One byte of `libsurfaceflinger.so` patched: two frame buffers instead of three, which is all `gralloc.default` can give (on the watch since the fifth 1b attempt: SurfaceFlinger then runs for a whole test). Three values in `framework-res.apk`'s `resources.arsc`, with the entry's CRC-32: a rectangular screen instead of a round one, no window outset below it (prepared after the ninth attempt). Both copies of the name `Moto 360` in `bluetooth.default.so` become `MOTOACTV`: the Bluetooth stack's default name, compiled in (on the watch in the twelfth attempt). Four files of the watch's own firmware added (`stock` lines): `battd`, which charges the battery (on the watch in the seventeenth attempt), and `msp430` with the sensor processor's firmware |

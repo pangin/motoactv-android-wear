@@ -1,25 +1,32 @@
 #!/usr/bin/env bash
 # transplant.sh — apply a recipe to a copy of a donor system image.
 #
-#   scripts/transplant.sh <donor system.img> <recipe> <output image>
+#   scripts/transplant.sh <donor system.img> <recipe> <output image> [<stock system image>]
 #
 # The recipe is a list of debugfs commands, one per line, # for comments (see transplant/).
-# Two extra commands are understood:
+# Three extra commands are understood:
 #   copy <path in the image> <new path in the image>    duplicate a file inside the image
 #   patch <path> <offset> <old hex> <new hex>           replace bytes of a file where they are
 #                                                       stored; the old ones must be found there
+#   stock <path in the stock image> <path in the image> <mode> <uid> <gid>
+#                                                       take a file from the watch's own system
+#                                                       image: <stock system image>, the backup of
+#                                                       the partition named system (mmcblk1p18.img
+#                                                       of scripts/backup-partitions.sh)
 # The donor image is copied first and never modified. patch lines are applied to the copy first
 # (scripts/ext4.py, on the host: no inode, time or attribute changes). debugfs and e2fsck then run
 # in the tools container, through a bind mount of the copy's directory. Afterwards every path the
 # recipe removes is checked to be gone, every copied or patched file is compared with the donor's,
-# and e2fsck must have found the file system clean.
+# every file from the stock image with the stock image's, and e2fsck must have found the file
+# system clean.
 
 . "$(dirname "${BASH_SOURCE[0]}")/../kernel/env.sh"
 
-[ $# -eq 3 ] || { sed -n '2,15p' "${BASH_SOURCE[0]}"; exit 1; }
-DONOR="$1"; RECIPE="$2"; OUT="$3"
+[ $# -eq 3 ] || [ $# -eq 4 ] || { sed -n '2,21p' "${BASH_SOURCE[0]}"; exit 1; }
+DONOR="$1"; RECIPE="$2"; OUT="$3"; STOCK="${4:-}"
 [ -f "$DONOR" ] || die "no such file: $DONOR"
 [ -f "$RECIPE" ] || die "no such file: $RECIPE"
+[ -z "$STOCK" ] || [ -f "$STOCK" ] || die "no such file: $STOCK"
 PY="${PYTHON:-python3}"; command -v "$PY" >/dev/null 2>&1 || PY=python
 EXT4="$ACTV_ROOT/scripts/ext4.py"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -38,7 +45,23 @@ while read -r cmd a b c d; do
   "$PY" "$EXT4" patch "$IMG" "${a#/}" "$b" "$c" "$d" </dev/null >&2 || die "patch failed: $a"
 done < <(recipe)
 
+# stock lines: the files come out of the stock image here, on the host, into scratch files beside
+# the copy, numbered in the recipe's order.
+s=0
+while read -r cmd a b c d e; do
+  [ "$cmd" = stock ] || continue
+  [ -n "$STOCK" ] || die "the recipe takes files from the watch's system image: name its backup as the fourth argument"
+  case "$c" in [0-7][0-7][0-7]|0[0-7][0-7][0-7]) ;; *) die "stock $a: the mode must be three or four octal digits: $c" ;; esac
+  case "$d$e" in *[!0-9]*|"") die "stock $a: uid and gid must be numbers" ;; esac
+  s=$(( s + 1 ))
+  "$PY" "$EXT4" extract "$(hostpath "$STOCK")" "${a#/}" "$(hostpath "$OUTDIR/$OUTNAME.stock$s")" </dev/null >/dev/null 2>&1 \
+    && [ -s "$OUTDIR/$OUTNAME.stock$s" ] || die "not in the stock image: $a"
+done < <(recipe)
+[ "$s" = 0 ] || log "$s files taken from the stock image"
+
 # copy A B becomes: dump A to a scratch file, cd to B's directory, write it there under B's name.
+# stock A B mode uid gid becomes: write the scratch file made above, then set its mode and owner
+# (debugfs takes neither from a file it writes).
 recipe | awk -v out="/work/$OUTNAME" '
   $1 == "patch" { next }
   $1 == "copy" {
@@ -48,6 +71,16 @@ recipe | awk -v out="/work/$OUTNAME" '
     print "dump " $2 " " tmp; print "cd " dir; print "write " tmp " " name; print "cd /"
     next
   }
+  $1 == "stock" {
+    s++; tmp = out ".stock" s
+    dir = $3; sub(/\/[^\/]*$/, "", dir); if (dir == "") dir = "/"
+    name = $3; sub(/^.*\//, "", name)
+    mode = $4; sub(/^0+/, "", mode)
+    print "cd " dir; print "write " tmp " " name
+    printf "sif %s mode 0100%03d\n", name, mode
+    print "sif " name " uid " $5; print "sif " name " gid " $6; print "cd /"
+    next
+  }
   { print }' > "$OUTDIR/$OUTNAME.debugfs"
 log "$(wc -l < "$OUTDIR/$OUTNAME.debugfs") debugfs commands"
 
@@ -55,19 +88,31 @@ ensure_image "$TOOLS_IMG" "$KDIR/docker/tools.Dockerfile"
 docker_run --rm -v "$(hostpath "$OUTDIR"):/work" "$TOOLS_IMG" bash -c "
   set -e
   debugfs -w -f /work/$OUTNAME.debugfs /work/$OUTNAME 2>&1 | grep -v -E '^debugfs [0-9]' || true
-  rm -f /work/$OUTNAME.copy*
+  rm -f /work/$OUTNAME.copy* /work/$OUTNAME.stock*
   e2fsck -fn /work/$OUTNAME" || die "debugfs or e2fsck reported a problem"
 
 # Every removed path must be gone, every copy must be identical to its source and not empty,
-# and a patched file must differ from the donor's in the patched bytes and nowhere else (with
-# several patch lines for one file: in the bytes of all of them).
+# a file from the stock image must be identical to the stock image's and have the mode and owner
+# asked for, and a patched file must differ from the donor's in the patched bytes and nowhere
+# else (with several patch lines for one file: in the bytes of all of them).
 EMPTY_MD5=d41d8cd98f00b204e9800998ecf8427e
 bad=0
 declare -A WANT=()
-while read -r cmd a b c d; do
+while read -r cmd a b c d e; do
   case "$cmd" in
     rm)
       if "$PY" "$EXT4" cat "$IMG" "${a#/}" >/dev/null 2>&1; then warn "still present: $a"; bad=1; fi ;;
+    stock)
+      src="$("$PY" "$EXT4" cat "$(hostpath "$STOCK")" "${a#/}" 2>/dev/null | md5_of /dev/stdin)"
+      dst="$("$PY" "$EXT4" cat "$IMG" "${b#/}" 2>/dev/null | md5_of /dev/stdin)"
+      if [ "$src" != "$dst" ] || [ "$src" = "$EMPTY_MD5" ]; then
+        warn "not the stock image's file: $b"; bad=1
+      fi
+      dir="${b%/*}"; dir="${dir#/}"
+      got="$("$PY" "$EXT4" ls "$IMG" "$dir" 2>/dev/null | tr -d '\r' | awk -F'\t' -v n="${b##*/}" '$6 == n { print $1, $2, $3, $4 }')"
+      if [ "$got" != "- $(printf '%04o' "$(( 8#$c ))") $d $e" ]; then
+        warn "mode or owner not as written: $b ($got)"; bad=1
+      fi ;;
     copy)
       src="$("$PY" "$EXT4" cat "$IMG" "${a#/}" 2>/dev/null | md5_of /dev/stdin)"
       dst="$("$PY" "$EXT4" cat "$IMG" "${b#/}" 2>/dev/null | md5_of /dev/stdin)"
