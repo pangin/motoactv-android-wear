@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # transplant.sh — apply a recipe to a copy of a donor system image.
 #
-#   scripts/transplant.sh <donor system.img> <recipe> <output image> [<stock system image>]
+#   scripts/transplant.sh <donor system.img> <recipe> <output image> [<stock system image> [<vendor directory>]]
 #
 # The recipe is a list of debugfs commands, one per line, # for comments (see transplant/).
-# Three extra commands are understood:
+# Four extra commands are understood:
 #   copy <path in the image> <new path in the image>    duplicate a file inside the image
 #   patch <path> <offset> <old hex> <new hex>           replace bytes of a file where they are
 #                                                       stored; the old ones must be found there
@@ -13,20 +13,24 @@
 #                                                       image: <stock system image>, the backup of
 #                                                       the partition named system (mmcblk1p18.img
 #                                                       of scripts/backup-partitions.sh)
+#   vendor <file> <path in the image> <mode> <uid> <gid>
+#                                                       take a file from <vendor directory>, the
+#                                                       set scripts/fetch-sgx.sh downloads
 # The donor image is copied first and never modified. patch lines are applied to the copy first
 # (scripts/ext4.py, on the host: no inode, time or attribute changes). debugfs and e2fsck then run
 # in the tools container, through a bind mount of the copy's directory. Afterwards every path the
 # recipe removes is checked to be gone, every copied or patched file is compared with the donor's,
-# every file from the stock image with the stock image's, and e2fsck must have found the file
-# system clean.
+# every file from the stock image or the vendor directory with its source, and e2fsck must have
+# found the file system clean.
 
 . "$(dirname "${BASH_SOURCE[0]}")/../kernel/env.sh"
 
-[ $# -eq 3 ] || [ $# -eq 4 ] || { sed -n '2,21p' "${BASH_SOURCE[0]}"; exit 1; }
-DONOR="$1"; RECIPE="$2"; OUT="$3"; STOCK="${4:-}"
+[ $# -ge 3 ] && [ $# -le 5 ] || { sed -n '2,24p' "${BASH_SOURCE[0]}"; exit 1; }
+DONOR="$1"; RECIPE="$2"; OUT="$3"; STOCK="${4:-}"; VENDOR="${5:-}"
 [ -f "$DONOR" ] || die "no such file: $DONOR"
 [ -f "$RECIPE" ] || die "no such file: $RECIPE"
 [ -z "$STOCK" ] || [ -f "$STOCK" ] || die "no such file: $STOCK"
+[ -z "$VENDOR" ] || [ -d "$VENDOR" ] || die "no such directory: $VENDOR"
 PY="${PYTHON:-python3}"; command -v "$PY" >/dev/null 2>&1 || PY=python
 EXT4="$ACTV_ROOT/scripts/ext4.py"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -45,23 +49,30 @@ while read -r cmd a b c d; do
   "$PY" "$EXT4" patch "$IMG" "${a#/}" "$b" "$c" "$d" </dev/null >&2 || die "patch failed: $a"
 done < <(recipe)
 
-# stock lines: the files come out of the stock image here, on the host, into scratch files beside
-# the copy, numbered in the recipe's order.
+# stock and vendor lines: the files come out of the stock image, or are copied from the vendor
+# directory, here on the host, into scratch files beside the copy, numbered in the recipe's order.
 s=0
 while read -r cmd a b c d e; do
-  [ "$cmd" = stock ] || continue
-  [ -n "$STOCK" ] || die "the recipe takes files from the watch's system image: name its backup as the fourth argument"
-  case "$c" in [0-7][0-7][0-7]|0[0-7][0-7][0-7]) ;; *) die "stock $a: the mode must be three or four octal digits: $c" ;; esac
-  case "$d$e" in *[!0-9]*|"") die "stock $a: uid and gid must be numbers" ;; esac
+  [ "$cmd" = stock ] || [ "$cmd" = vendor ] || continue
+  case "$c" in [0-7][0-7][0-7]|0[0-7][0-7][0-7]) ;; *) die "$cmd $a: the mode must be three or four octal digits: $c" ;; esac
+  case "$d$e" in *[!0-9]*|"") die "$cmd $a: uid and gid must be numbers" ;; esac
   s=$(( s + 1 ))
-  "$PY" "$EXT4" extract "$(hostpath "$STOCK")" "${a#/}" "$(hostpath "$OUTDIR/$OUTNAME.stock$s")" </dev/null >/dev/null 2>&1 \
-    && [ -s "$OUTDIR/$OUTNAME.stock$s" ] || die "not in the stock image: $a"
+  if [ "$cmd" = stock ]; then
+    [ -n "$STOCK" ] || die "the recipe takes files from the watch's system image: name its backup as the fourth argument"
+    "$PY" "$EXT4" extract "$(hostpath "$STOCK")" "${a#/}" "$(hostpath "$OUTDIR/$OUTNAME.stock$s")" </dev/null >/dev/null 2>&1 \
+      && [ -s "$OUTDIR/$OUTNAME.stock$s" ] || die "not in the stock image: $a"
+  else
+    [ -n "$VENDOR" ] || die "the recipe takes files from a vendor directory: name it as the fifth argument (scripts/fetch-sgx.sh)"
+    case "$a" in */*) die "vendor $a: a file name, not a path" ;; esac
+    [ -s "$VENDOR/$a" ] || die "not in $VENDOR: $a"
+    cp -f "$VENDOR/$a" "$OUTDIR/$OUTNAME.stock$s"
+  fi
 done < <(recipe)
-[ "$s" = 0 ] || log "$s files taken from the stock image"
+[ "$s" = 0 ] || log "$s files taken from the stock image and the vendor directory"
 
 # copy A B becomes: dump A to a scratch file, cd to B's directory, write it there under B's name.
-# stock A B mode uid gid becomes: write the scratch file made above, then set its mode and owner
-# (debugfs takes neither from a file it writes).
+# stock or vendor A B mode uid gid becomes: write the scratch file made above, then set its mode
+# and owner (debugfs takes neither from a file it writes).
 recipe | awk -v out="/work/$OUTNAME" '
   $1 == "patch" { next }
   $1 == "copy" {
@@ -71,7 +82,7 @@ recipe | awk -v out="/work/$OUTNAME" '
     print "dump " $2 " " tmp; print "cd " dir; print "write " tmp " " name; print "cd /"
     next
   }
-  $1 == "stock" {
+  $1 == "stock" || $1 == "vendor" {
     s++; tmp = out ".stock" s
     dir = $3; sub(/\/[^\/]*$/, "", dir); if (dir == "") dir = "/"
     name = $3; sub(/^.*\//, "", name)
@@ -102,11 +113,15 @@ while read -r cmd a b c d e; do
   case "$cmd" in
     rm)
       if "$PY" "$EXT4" cat "$IMG" "${a#/}" >/dev/null 2>&1; then warn "still present: $a"; bad=1; fi ;;
-    stock)
-      src="$("$PY" "$EXT4" cat "$(hostpath "$STOCK")" "${a#/}" 2>/dev/null | md5_of /dev/stdin)"
+    stock|vendor)
+      if [ "$cmd" = stock ]; then
+        src="$("$PY" "$EXT4" cat "$(hostpath "$STOCK")" "${a#/}" 2>/dev/null | md5_of /dev/stdin)"
+      else
+        src="$(md5_of "$VENDOR/$a")"
+      fi
       dst="$("$PY" "$EXT4" cat "$IMG" "${b#/}" 2>/dev/null | md5_of /dev/stdin)"
       if [ "$src" != "$dst" ] || [ "$src" = "$EMPTY_MD5" ]; then
-        warn "not the stock image's file: $b"; bad=1
+        warn "not the file of its source: $b"; bad=1
       fi
       dir="${b%/*}"; dir="${dir#/}"
       got="$("$PY" "$EXT4" ls "$IMG" "$dir" 2>/dev/null | tr -d '\r' | awk -F'\t' -v n="${b##*/}" '$6 == n { print $1, $2, $3, $4 }')"

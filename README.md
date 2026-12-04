@@ -4,7 +4,7 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 
 > **Status: rung 1, steps 1c to 1e.** Android Wear 4.4W (KGW42N, the Moto 360's first release)
 > starts completely on the MOTOACTV from the recovery slot: a kernel built here from Motorola's
-> source, with five patches, runs the donor's system image, a file on the media partition, up to
+> source, with six patches, runs the donor's system image, a file on the media partition, up to
 > the Wear setup screen, which SurfaceFlinger draws in software and the watch's panel shows.
 > Its screens fit the panel, touch and all five buttons work, Android switches the backlight,
 > Bluetooth turns on under the watch's own name, data survives a restart, and the watch's own
