@@ -83,7 +83,7 @@ watch switched off. Nothing in this project may put that at risk.
 | USB while the original ClockworkMod runs | the watch does not enumerate at all: no `adb`, no storage |
 | USB with the `cwm-adb` image in the slot | `adb` root shell after 32 s; `adb reboot` returns to the stock firmware in 51 s |
 | Writing the slot from the stock firmware | `dd` as root, read back identical; the write does not disturb the running system |
-| Charging while the slot runs | not managed (battery status `Unknown`) |
+| Charging while the slot runs | not managed. Measured with Android Wear in the slot and the cable attached: the charger's current is set to 0, the chip's coulomb counter shows the battery being drained, and the system is shown 100 % all the while (sixteenth attempt of rung 1). The charger is programmed by the stock firmware's `battd`, not by the kernel |
 | A kernel panic in the slot | the kernel saves its console to `kpanic` and restarts after 1 s (`CONFIG_PANIC_TIMEOUT=1`); the bootloader then starts the stock firmware (`boot_mode=kpanic`), which copies the log to `/data/dontpanic/` |
 | `reboot recovery` from the slot | starts the slot again: the request is a bit in the power management chip, and the kernel's reboot handler sets it anew. Android 4.4's `init` asks for it when a `critical` service keeps crashing, so images built here mark no service `critical`, and their kernels run with `actv_clear_fota` (kernel patch 0002), which makes such a restart a plain one (measured: `adb reboot recovery` from a 4.4W system in the slot returned to the stock firmware) |
 | An emergency restart in the slot (SysRq `b`, no reboot notifiers) | the bootloader starts the stock firmware, power-up reason `0x00020000`, with or without `actv_clear_fota` |

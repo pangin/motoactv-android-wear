@@ -11,6 +11,7 @@ themselves are built from your own backup and are not stored in the repository.
 | [`probe/`](probe/) | A test bench for kernels: the stock boot ramdisk with a minimal `init.rc` | works with ClockworkMod's kernel and with a kernel built here |
 | [`kgw42n/`](kgw42n/) | Rung 1: the KGW42N ramdisk adapted to this watch, system image and data image from the media partition | starts Android Wear 4.4W completely, to its setup screen, laid out for the panel (density 160); touch screen, buttons and backlight work; Bluetooth turns on, with the WL1271's init script in the ramdisk; `/data` is an image file and survives restarts; see [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md) |
 | [`slotguard/`](slotguard/) | A 6 kB static program for images in the slot: adb on USB, then home to the stock firmware after a timeout, with a wake lock held so that a sleeping system cannot stop the countdown | used by `kgw42n`; its restart brought a 4.4W system home on the watch, and its wake lock was seen held in `/proc/wakelocks` while Android slept (sixth 1b attempt) |
+| [`cpcapreg/`](cpcapreg/) | An 8 kB static program that reads registers of the power management chip (`cpcapreg CRM INTS2 …`, as root) and writes none | showed what the charger is set to under the stock firmware and in the slot (sixteenth attempt of rung 1) |
 
 ## cwm-adb: a recovery you can talk to
 
@@ -81,7 +82,8 @@ snapshot at each of these screen densities after the watch. It collects the Blue
 nodes and the shared transport driver's files (`bt.txt`) and sums up what the driver and
 Android logged about the adapter. `ACTV_ON_START='sleep 20; input tap 110 88'` runs a command on
 the watch once Android has started: here a tap, with which a test walks through the first setup
-page by itself.
+page by itself. `ACTV_PUSH='<host file>=<path on the watch>'` copies files there just before,
+for instance a tool to `/data/local/tmp`.
 The slot is told from the stock firmware by the kernel command line (only images for the slot
 name `p1(mbmloader)`), and a restart by the boot id. Measured on 2026-12-03: adb answers about 30 s after `adb reboot recovery`, the
 stock firmware is back about 100 s after the start. Results: [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md).

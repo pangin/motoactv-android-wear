@@ -20,7 +20,7 @@ firmware. A restart from the build leads back to the stock firmware.
 
 | Rung | Build | State of the installation |
 |---|---|---|
-| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`), nothing charges the battery while it runs, and adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
+| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`). It has to: while it runs the battery is drained, with the cable attached as without, and Android Wear shows 100 % regardless (sixteenth attempt). adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
 
 A build whose rung has closed is left installed on the project's watch, gets a row here, and a
 package for the recovery.

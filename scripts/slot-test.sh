@@ -18,6 +18,7 @@
 #      can be watched for the whole run (ACTV_STAY_AWAKE=0 leaves the screen timeout alone).
 #      ACTV_ON_START is a shell command run once on the watch at that moment, in the
 #      background (for example 'sleep 20; input tap 110 88' to pick a language in the setup).
+#      ACTV_PUSH, a list of <host file>=<path on the watch>, is copied there just before it.
 #      A restart during the watch is told by the boot id, and where the watch went afterwards
 #      is recorded. With ACTV_DENSITIES (for example "140 120") Android then gets each of these
 #      screen densities in turn, its screen is woken and a snapshot taken, and finally its own
@@ -40,7 +41,7 @@
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-[ $# -ge 1 ] || { sed -n '2,39p' "${BASH_SOURCE[0]}"; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,40p' "${BASH_SOURCE[0]}"; exit 1; }
 IMG="$1"; LABEL="${2:-$(basename "$IMG" .img)}"; OBSERVE="${3:-0}"; WAY="${4:-reboot}"
 EVERY="${ACTV_SNAP_EVERY:-10}"
 FB_W=220; FB_H=176      # the MOTOACTV's panel
@@ -123,11 +124,22 @@ stay_awake() {
 }
 
 # ACTV_ON_START, once, as soon as Android has started; its output goes to on-start.txt.
+# Before it the files of ACTV_PUSH are copied to the watch and made executable (adb's shell may
+# write /data/local/tmp).
 STARTED=0
 on_start() {
-  [ "$STARTED" = 0 ] && [ -n "${ACTV_ON_START:-}" ] || return 0
+  [ "$STARTED" = 0 ] && [ -n "${ACTV_ON_START:-}${ACTV_PUSH:-}" ] || return 0
   [ "$(ash getprop sys.boot_completed)" = 1 ] || return 0
   STARTED=1
+  local pair
+  for pair in ${ACTV_PUSH:-}; do
+    if adb_ push "$(hostpath "${pair%%=*}")" "${pair#*=}" </dev/null >/dev/null 2>&1; then
+      ash "chmod 755 ${pair#*=}"; log "$(el) copied to the watch: ${pair#*=}"
+    else
+      warn "$(el) could not copy ${pair%%=*} to the watch"
+    fi
+  done
+  [ -n "${ACTV_ON_START:-}" ] || return 0
   ash "$ACTV_ON_START" > "$OUT/on-start.txt" 2>&1 &
   log "$(el) on the watch, once: $ACTV_ON_START"
 }

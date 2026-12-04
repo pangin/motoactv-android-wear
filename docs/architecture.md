@@ -57,7 +57,7 @@ ClockworkMod image that was already in the slot (2026-12-03, bootloader MBM 03.1
 | How large an image does the bootloader load from the slot? | Not measured. The author of the ClockworkMod port reported that images above about 3.66 MB do not boot; the working image is 3,596,288 B. Until measured, that is the budget for kernel plus ramdisk. |
 | Is there a way to talk to the slot over USB? | Yes, once the image selects a USB mode itself. The original ClockworkMod image never does (two dead lines in its `init.rc`), so the watch stays off the bus. With the mode the stock firmware uses, `eth_adb`, written to `/dev/usb_device_mode`, `adb` reaches a root shell 32 s after `adb reboot recovery`. See [`../slot/`](../slot/). |
 | Which kernel command line does the slot get? | The one stored in the boot image header. The bootloader appends `androidboot.mode=…` and nothing else; its own default (partition names, serial number) is only used when the header's is empty. |
-| Does the watch charge while the slot runs? | Not managed: the battery status reads `Unknown`. Charging is done by the stock firmware's userspace. Sessions in the slot are kept short. |
+| Does the watch charge while the slot runs? | No, and it is drained with the cable attached (measured, sixteenth attempt of rung 1): the charger's current is set by the stock firmware's `battd`, not by the kernel, and without it the current is 0. The battery's readings come from `battd` too; without it the system sees 100 %. Sessions in the slot are kept short. |
 
 The unmeasured rows decide how risky a kernel of our own in the slot is. They can now be measured
 from a position of safety: the slot holds an image that boots, gives a root shell over USB, and
