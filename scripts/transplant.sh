@@ -4,10 +4,17 @@
 #   scripts/transplant.sh <donor system.img> <recipe> <output image> [<stock system image> [<vendor directory>]]
 #
 # The recipe is a list of debugfs commands, one per line, # for comments (see transplant/).
-# Five extra commands are understood:
+# Six extra commands are understood:
 #   copy <path in the image> <new path in the image>    duplicate a file inside the image
 #   patch <path> <offset> <old hex> <new hex>           replace bytes of a file where they are
 #                                                       stored; the old ones must be found there
+#   zpatch <path> <entry> <offset> <old hex> <new hex> [<offset> <old hex> <new hex> ...]
+#                                                       replace bytes of one entry of an apk (a
+#                                                       zip file), counted in the entry's own
+#                                                       bytes: scripts/zipentry.py packs the
+#                                                       entry again where it lies. One zpatch
+#                                                       line for a file, and no patch lines for
+#                                                       the same file
 #   stock <path in the stock image> <path in the image> <mode> <uid> <gid>
 #                                                       take a file from the watch's own system
 #                                                       image: <stock system image>, the backup of
@@ -53,6 +60,27 @@ while read -r cmd a b c d; do
   "$PY" "$EXT4" patch "$IMG" "${a#/}" "$b" "$c" "$d" </dev/null >&2 || die "patch failed: $a"
 done < <(recipe)
 
+# zpatch lines: the apk comes out of the copy, zipentry.py works out which bytes of it change
+# (the entry packed again, its sizes and CRC-32 in both of the zip's records), and those go in
+# as patch lines do. The lines it prints hold the entry's old data, so they stay in $TMP.
+ZIPENTRY="$ACTV_ROOT/scripts/zipentry.py"
+declare -A ZPATCHED=()
+while read -r cmd a b rest; do
+  [ "$cmd" = zpatch ] || continue
+  [ -z "${ZPATCHED[$a]:-}" ] || die "zpatch $a: one zpatch line for a file"
+  ZPATCHED[$a]=1
+  recipe | awk -v f="$a" '$1 == "patch" && $2 == f { bad = 1 } END { exit bad }' || die "zpatch $a: the file has patch lines too"
+  rm -f "$TMP/zp" "$TMP/zp.lines"
+  "$PY" "$EXT4" extract "$IMG" "${a#/}" "$(hostpath "$TMP/zp")" </dev/null >/dev/null 2>&1 && [ -s "$TMP/zp" ] || die "zpatch: not in the image: $a"
+  # shellcheck disable=SC2086
+  "$PY" "$ZIPENTRY" lines "$(hostpath "$TMP/zp")" "$b" "${a#/}" $rest </dev/null > "$TMP/zp.lines" || die "zpatch failed: $a $b"
+  [ -s "$TMP/zp.lines" ] || die "zpatch $a $b: nothing to change"
+  while read -r _ p o old new; do
+    "$PY" "$EXT4" patch "$IMG" "$p" "$o" "$old" "$new" </dev/null >/dev/null || die "zpatch failed: $a $b at $o"
+  done < <(tr -d '\r' < "$TMP/zp.lines")
+  log "zpatch: $b of $a, $(wc -l < "$TMP/zp.lines" | tr -d ' ') places"
+done < <(recipe)
+
 # Where an "add" line's file is: in the repository, or with the prefix private/ in $ACTV_PRIVATE.
 added() {
   case "$1" in
@@ -92,7 +120,7 @@ done < <(recipe)
 # stock, vendor or add A B mode uid gid becomes: write the scratch file made above, then set its
 # mode and owner (debugfs takes neither from a file it writes).
 recipe | awk -v out="/work/$OUTNAME" '
-  $1 == "patch" { next }
+  $1 == "patch" || $1 == "zpatch" { next }
   $1 == "copy" {
     n++; tmp = out ".copy" n
     dir = $3; sub(/\/[^\/]*$/, "", dir); if (dir == "") dir = "/"
@@ -168,6 +196,15 @@ while read -r cmd a b c d e; do
         [ "$o" = "$n" ] || WANT[$a]+="$(printf '%d %o %o' $(( b + i / 2 + 1 )) "$o" "$n")"$'\n'
         i=$(( i + 2 ))
       done ;;
+    zpatch)
+      # the entry must be the donor's with the changes, and the apk the donor's everywhere else
+      rm -f "$TMP/before" "$TMP/after"
+      "$PY" "$EXT4" extract "$(hostpath "$DONOR")" "${a#/}" "$(hostpath "$TMP/before")" >/dev/null 2>&1
+      "$PY" "$EXT4" extract "$IMG" "${a#/}" "$(hostpath "$TMP/after")" >/dev/null 2>&1
+      # shellcheck disable=SC2086
+      if ! "$PY" "$ZIPENTRY" check "$(hostpath "$TMP/before")" "$(hostpath "$TMP/after")" "$b" $c $d $e </dev/null >&2; then
+        warn "zpatch not applied as written: $a $b"; bad=1
+      fi ;;
   esac
 done < <(recipe)
 for a in "${!WANT[@]}"; do

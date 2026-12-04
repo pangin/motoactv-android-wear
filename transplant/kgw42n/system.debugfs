@@ -37,6 +37,20 @@ patch /framework/framework-res.apk 0xaae5ec ffffffff 00000000
 patch /framework/framework-res.apk 0x3953b1 ad00ce6e 59607272
 patch /framework/framework-res.apk 0xb0e227 ad00ce6e 59607272
 
+# Motorola's watch faces (six activities of MotoManagerPrebuilt.apk, the first of them the face
+# the home shows until another is chosen) draw with OpenGL ES 2 into a view they put into a
+# container, and the layout res/layout/main.xml makes that container 320 px wide and high: the
+# Moto 360's width. The home gives a face this panel's 220x176, so of the 320x320 only the top
+# left part was to be seen (twenty-sixth attempt). Both sizes become match_parent: in the
+# compiled layout an attribute's value is a type byte and four bytes of data, a dimension
+# (type 0x05) of 320 px (0x00014000) here, and an integer (type 0x10) of -1 afterwards. The
+# faces' renderer takes the size of whatever surface it gets
+# (com.motorola.loop.utils.GLHelper.setDisplaySize): the shorter side is the picture's height
+# and width, in the middle of the longer one. The offsets are those of
+#   scripts/zipentry.py show MotoManagerPrebuilt.apk res/layout/main.xml
+# The same sizes stand in res/layout/charge.xml, the charging screen, which is left as it is.
+zpatch /priv-app/MotoManagerPrebuilt.apk res/layout/main.xml 331 0500400100 10ffffffff 351 0500400100 10ffffffff
+
 # No hardware drawing for views, as long as this image has the software renderer only: a
 # property, in a default.prop of the image's own (see the file). sgx.debugfs removes it.
 add transplant/kgw42n/soft.prop /default.prop 0644 0 0

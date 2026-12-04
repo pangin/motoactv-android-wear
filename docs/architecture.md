@@ -143,8 +143,12 @@ starts. It took three things beyond the two halves of the driver: the framebuffe
 three buffers in the 1.10 driver's layout (kernel patch 0007), `pvrsrvinit` started by the
 board file, and two changes in the donor's `libEGL.so` so that a window takes its config's
 format, which Android builds for this generation of PowerVR turn on at build time. The donor's
-SurfaceFlinger accepts the foreign gralloc as it is. Composition is OpenGL ES 1.1, and apps
-draw in software, as Android 4.4 has it on a low-memory device. It comes through a screen off
+SurfaceFlinger accepts the foreign gralloc as it is. Composition is OpenGL ES 1.1. Apps draw
+their views through the GPU as well, since `ro.kernel.qemu=0`, a property left over from the
+software renderer, went out of the slot image (twenty-seventh attempt; an earlier version of
+this paragraph gave the device's low memory as the reason they did not, which was wrong). The
+home's watch face needs that, and Motorola's faces, which draw with OpenGL ES 2 themselves,
+show their dials (twenty-ninth attempt). It comes through a screen off
 and on. At 220×176 it is not faster than the software renderer it replaces: 20 s of the boot
 animation take 71 % of the processor against 53 %. What it brings on this rung is the colours
 in the panel's order. Not yet tried: a suspend.
