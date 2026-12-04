@@ -103,6 +103,13 @@ on boot
     # A debug switch of the kernel's DSI driver: the kernel log gets "fps * 100: <n>" for every
     # second in which frames were handed to the panel. adb is not root here, so init sets it.
     write /sys/module/omapdss/parameters/dsi_fps 1
+    # The light sensor. The kernel's driver (leds-cpcap-als) reads it through the power
+    # management chip's converter and reports on the input device "als", which the sensor
+    # module listens to. But it reads once when it starts and then only while this node holds
+    # 1: that also switches the sensor's supply on. In the stock firmware the lights module
+    # writes the node; the Moto 360's, which this image uses, knows nothing of it, and no
+    # reading ever arrived (twenty-sixth attempt). Switched on here for as long as Android runs.
+    write /sys/class/leds/cpcap-als-led/als 1
 
 # Bluetooth: TI's user-space init manager, the Moto 360's own. When the Bluetooth stack opens
 # /dev/hci_tty, the kernel's kim driver powers the chip and asks for its line discipline through

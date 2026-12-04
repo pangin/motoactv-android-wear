@@ -1,7 +1,8 @@
 # KGW42N system image, rung 1 step 1c: the GPU's userspace.
 # A second recipe, applied by scripts/transplant.sh to the image system.debugfs makes:
 #   scripts/transplant.sh <image of system.debugfs> transplant/kgw42n/sgx.debugfs <output> "" <vendor directory>
-# Until the GPU draws (see rungs/01-kgw42n.md), the image to install is the first recipe's.
+# Its image is the one to install (twenty-fifth attempt, rungs/01-kgw42n.md). Before it is
+# applied: scripts/fetch-sgx.sh, and apps/faces/build.sh for the last line.
 #
 # PowerVR userspace only works with a kernel driver of its own build. The donor's set is 1.12,
 # which no 2.6.32 kernel has. The kernel built here carries the Motorola Defy's 1.10 driver
@@ -55,3 +56,13 @@ vendor libsrv_init.so /lib/libsrv_init.so 0644 0 0
 vendor libsrv_um.so /lib/libsrv_um.so 0644 0 0
 vendor libusc.so /lib/libusc.so 0644 0 0
 vendor pvrsrvinit /bin/pvrsrvinit 0755 0 2000
+
+# With the GPU's drivers in place views may draw through them: the property that kept them
+# from it goes (system.debugfs put it in, see transplant/kgw42n/soft.prop). The home needs
+# that for its watch face, which it shows through a TextureView.
+rm /default.prop
+
+# Watch faces drawn for a rectangle, built here from apps/faces (apps/faces/build.sh leaves the
+# package in $ACTV_PRIVATE/bin). The faces of the Moto 360's image are laid out for its round
+# 320x290 panel. In this recipe, because the home shows no face at all without hardware drawing.
+add private/bin/faces.apk /app/ActvFaces.apk 0644 0 0

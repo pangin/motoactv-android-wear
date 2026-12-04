@@ -4,7 +4,7 @@
 #   scripts/transplant.sh <donor system.img> <recipe> <output image> [<stock system image> [<vendor directory>]]
 #
 # The recipe is a list of debugfs commands, one per line, # for comments (see transplant/).
-# Four extra commands are understood:
+# Five extra commands are understood:
 #   copy <path in the image> <new path in the image>    duplicate a file inside the image
 #   patch <path> <offset> <old hex> <new hex>           replace bytes of a file where they are
 #                                                       stored; the old ones must be found there
@@ -16,16 +16,20 @@
 #   vendor <file> <path in the image> <mode> <uid> <gid>
 #                                                       take a file from <vendor directory>, the
 #                                                       set scripts/fetch-sgx.sh downloads
+#   add <file> <path in the image> <mode> <uid> <gid>   put in a file of this repository (a path
+#                                                       from its top), or one built from it:
+#                                                       private/<path> is a path in $ACTV_PRIVATE,
+#                                                       where the build scripts leave their output
 # The donor image is copied first and never modified. patch lines are applied to the copy first
 # (scripts/ext4.py, on the host: no inode, time or attribute changes). debugfs and e2fsck then run
 # in the tools container, through a bind mount of the copy's directory. Afterwards every path the
 # recipe removes is checked to be gone, every copied or patched file is compared with the donor's,
-# every file from the stock image or the vendor directory with its source, and e2fsck must have
-# found the file system clean.
+# every file from the stock image, the vendor directory or the repository with its source, and
+# e2fsck must have found the file system clean.
 
 . "$(dirname "${BASH_SOURCE[0]}")/../kernel/env.sh"
 
-[ $# -ge 3 ] && [ $# -le 5 ] || { sed -n '2,24p' "${BASH_SOURCE[0]}"; exit 1; }
+[ $# -ge 3 ] && [ $# -le 5 ] || { sed -n '2,28p' "${BASH_SOURCE[0]}"; exit 1; }
 DONOR="$1"; RECIPE="$2"; OUT="$3"; STOCK="${4:-}"; VENDOR="${5:-}"
 [ -f "$DONOR" ] || die "no such file: $DONOR"
 [ -f "$RECIPE" ] || die "no such file: $RECIPE"
@@ -49,11 +53,21 @@ while read -r cmd a b c d; do
   "$PY" "$EXT4" patch "$IMG" "${a#/}" "$b" "$c" "$d" </dev/null >&2 || die "patch failed: $a"
 done < <(recipe)
 
-# stock and vendor lines: the files come out of the stock image, or are copied from the vendor
-# directory, here on the host, into scratch files beside the copy, numbered in the recipe's order.
+# Where an "add" line's file is: in the repository, or with the prefix private/ in $ACTV_PRIVATE.
+added() {
+  case "$1" in
+    /*|*..*) die "add $1: a path from the repository's top, or private/<path>" ;;
+    private/*) printf '%s\n' "$ACTV_PRIVATE/${1#private/}" ;;
+    *) printf '%s\n' "$ACTV_ROOT/$1" ;;
+  esac
+}
+
+# stock, vendor and add lines: the files come out of the stock image, or are copied from the
+# vendor directory or the repository, here on the host, into scratch files beside the copy,
+# numbered in the recipe's order.
 s=0
 while read -r cmd a b c d e; do
-  [ "$cmd" = stock ] || [ "$cmd" = vendor ] || continue
+  [ "$cmd" = stock ] || [ "$cmd" = vendor ] || [ "$cmd" = add ] || continue
   case "$c" in [0-7][0-7][0-7]|0[0-7][0-7][0-7]) ;; *) die "$cmd $a: the mode must be three or four octal digits: $c" ;; esac
   case "$d$e" in *[!0-9]*|"") die "$cmd $a: uid and gid must be numbers" ;; esac
   s=$(( s + 1 ))
@@ -61,6 +75,10 @@ while read -r cmd a b c d e; do
     [ -n "$STOCK" ] || die "the recipe takes files from the watch's system image: name its backup as the fourth argument"
     "$PY" "$EXT4" extract "$(hostpath "$STOCK")" "${a#/}" "$(hostpath "$OUTDIR/$OUTNAME.stock$s")" </dev/null >/dev/null 2>&1 \
       && [ -s "$OUTDIR/$OUTNAME.stock$s" ] || die "not in the stock image: $a"
+  elif [ "$cmd" = add ]; then
+    src="$(added "$a")" || exit 1
+    [ -s "$src" ] || die "add $a: no such file: $src"
+    cp -f "$src" "$OUTDIR/$OUTNAME.stock$s"
   else
     [ -n "$VENDOR" ] || die "the recipe takes files from a vendor directory: name it as the fifth argument (scripts/fetch-sgx.sh)"
     case "$a" in */*) die "vendor $a: a file name, not a path" ;; esac
@@ -68,11 +86,11 @@ while read -r cmd a b c d e; do
     cp -f "$VENDOR/$a" "$OUTDIR/$OUTNAME.stock$s"
   fi
 done < <(recipe)
-[ "$s" = 0 ] || log "$s files taken from the stock image and the vendor directory"
+[ "$s" = 0 ] || log "$s files taken from the stock image, the vendor directory and the repository"
 
 # copy A B becomes: dump A to a scratch file, cd to B's directory, write it there under B's name.
-# stock or vendor A B mode uid gid becomes: write the scratch file made above, then set its mode
-# and owner (debugfs takes neither from a file it writes).
+# stock, vendor or add A B mode uid gid becomes: write the scratch file made above, then set its
+# mode and owner (debugfs takes neither from a file it writes).
 recipe | awk -v out="/work/$OUTNAME" '
   $1 == "patch" { next }
   $1 == "copy" {
@@ -82,7 +100,7 @@ recipe | awk -v out="/work/$OUTNAME" '
     print "dump " $2 " " tmp; print "cd " dir; print "write " tmp " " name; print "cd /"
     next
   }
-  $1 == "stock" || $1 == "vendor" {
+  $1 == "stock" || $1 == "vendor" || $1 == "add" {
     s++; tmp = out ".stock" s
     dir = $3; sub(/\/[^\/]*$/, "", dir); if (dir == "") dir = "/"
     name = $3; sub(/^.*\//, "", name)
@@ -112,16 +130,18 @@ declare -A WANT=()
 # A path that the recipe removes and then fills again from elsewhere is checked as the new file.
 declare -A REFILLED=()
 while read -r cmd a b rest; do
-  case "$cmd" in stock|vendor|copy) REFILLED[$b]=1 ;; esac
+  case "$cmd" in stock|vendor|add|copy) REFILLED[$b]=1 ;; esac
 done < <(recipe)
 while read -r cmd a b c d e; do
   case "$cmd" in
     rm)
       [ -n "${REFILLED[$a]:-}" ] && continue
       if "$PY" "$EXT4" cat "$IMG" "${a#/}" >/dev/null 2>&1; then warn "still present: $a"; bad=1; fi ;;
-    stock|vendor)
+    stock|vendor|add)
       if [ "$cmd" = stock ]; then
         src="$("$PY" "$EXT4" cat "$(hostpath "$STOCK")" "${a#/}" 2>/dev/null | md5_of /dev/stdin)"
+      elif [ "$cmd" = add ]; then
+        src="$(md5_of "$(added "$a")")"
       else
         src="$(md5_of "$VENDOR/$a")"
       fi

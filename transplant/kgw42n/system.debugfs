@@ -37,6 +37,10 @@ patch /framework/framework-res.apk 0xaae5ec ffffffff 00000000
 patch /framework/framework-res.apk 0x3953b1 ad00ce6e 59607272
 patch /framework/framework-res.apk 0xb0e227 ad00ce6e 59607272
 
+# No hardware drawing for views, as long as this image has the software renderer only: a
+# property, in a default.prop of the image's own (see the file). sgx.debugfs removes it.
+add transplant/kgw42n/soft.prop /default.prop 0644 0 0
+
 # The Bluetooth name. The Moto 360 build compiled its default name into the Bluetooth stack
 # (BTM_DEF_LOCAL_NAME "Moto 360"): btif_get_default_local_name() copies it and never looks at
 # ro.product.model, which the slot's default.prop sets to MOTOACTV. The phone and the setup

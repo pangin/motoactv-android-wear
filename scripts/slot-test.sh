@@ -21,6 +21,10 @@
 #      ACTV_PUSH, a list of <host file>=<path on the watch>, is copied there just before it.
 #      ACTV_ON_SLOT is a shell command run once as soon as the slot answers over adb, whether
 #      Android ever starts or not: for an image whose Android does not come up.
+#      ACTV_STOP names a file on this PC: the watch ends as soon as it exists. For a run with a
+#      person at the watch, whose length nobody knows beforehand: give [seconds] as the longest
+#      it may take, and 'touch /tmp/stay' as ACTV_ON_SLOT, so that the image does not go home
+#      by itself in the middle (slot/slotguard).
 #      A restart during the watch is told by the boot id, and where the watch went afterwards
 #      is recorded. With ACTV_DENSITIES (for example "140 120") Android then gets each of these
 #      screen densities in turn, its screen is woken and a snapshot taken, and finally its own
@@ -156,6 +160,10 @@ watch_slot() {
     n=$((n + 1)); snap "$(printf '%03d' "$n")"
     stay_awake
     on_start
+    if [ -n "${ACTV_STOP:-}" ] && [ -e "$ACTV_STOP" ]; then
+      log "$(el) $ACTV_STOP exists: the watch ends here"
+      break
+    fi
     sleep "$EVERY"
   done
 }

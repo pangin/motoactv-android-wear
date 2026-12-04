@@ -37,7 +37,8 @@ package for the recovery.
   takes three things out of it: programs of the stock firmware that exist for this watch only
   (from the backup of the system partition), the battery's calibration (from the backup of
   pds) and the recovery image whose header the slot image borrows.
-- On the PC: bash (Git Bash on Windows), `adb`, `python3`, Docker.
+- On the PC: bash (Git Bash on Windows), `adb`, `python3`, Docker, and a JDK (11 or newer)
+  for the watch faces.
 - Firmware is not in this repository. The donor image is downloaded from a public archive, the
   GPU's userspace libraries from a public repository (`scripts/fetch-sgx.sh`, by the table
   [`../transplant/sgx-defy.tsv`](../transplant/sgx-defy.tsv)), and the rest comes from the
@@ -59,9 +60,12 @@ scripts/unpack-donor.py $P/donors/$B/factory.zip $P/donors/$B
 
 # 2. the system image: the donor's, with the two recipes of the build applied. The first takes
 #    the battery daemon, the sensor processor's loader and the sensor module from the backup of
-#    the watch's system. The second puts in the GPU's userspace, which fetch-sgx.sh downloads
+#    the watch's system. The second puts in the GPU's userspace, which fetch-sgx.sh downloads,
+#    and the watch faces built here, which are linked against the donor's framework-res.apk
 scripts/transplant.sh $P/donors/$B/system.img transplant/kgw42n/system.debugfs $P/transplanted/$B/system-sw.img $K/mmcblk1p18.img
 scripts/fetch-sgx.sh
+scripts/ext4.py extract $P/donors/$B/system.img framework/framework-res.apk $P/work/framework-res.apk
+apps/faces/build.sh $P/work/framework-res.apk $P/bin/faces.apk
 scripts/transplant.sh $P/transplanted/$B/system-sw.img transplant/kgw42n/sgx.debugfs $P/transplanted/$B/system.img "" $P/vendor/sgx-defy
 
 # 3. an empty /data

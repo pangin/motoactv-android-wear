@@ -7,12 +7,14 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 > source, with seven patches, runs the donor's system image, a file on the media partition, up to
 > the Wear home. SurfaceFlinger composes through the GPU: the Motorola Defy's PowerVR 1.10
 > libraries over the same driver in the kernel, with the colours right, which the software
-> drawing before it had exchanged. (Seen in snapshots of the framebuffer; the panel itself was
-> last looked at under the software drawing.)
+> drawing before it had exchanged. The home shows its watch face. Motorola's faces are drawn
+> for the Moto 360's 320 pixels and are cut off on this panel; two faces for a rectangle are
+> built here ([`apps/faces/`](apps/faces/)).
 > Its screens fit the panel, touch and all five buttons work, Android switches the backlight,
 > Bluetooth turns on under the watch's own name, data survives a restart, and the watch's own
 > battery daemon charges the battery while Wear runs. Android lists the watch's sensors through
-> its own sensor module. Next on this rung: pairing with a phone, sensor readings.
+> its own sensor module, and the accelerometer delivers. Next on this rung: pairing with a
+> phone, the light sensor, the clock.
 > The stock firmware stays untouched.
 > Installing and removing: [`docs/install.md`](docs/install.md).
 > Progress: [`rungs/`](rungs/).
@@ -121,6 +123,7 @@ that writes; the short version:
 | [`rungs/`](rungs/) | one log per rung: plan, measurements, what worked and what did not |
 | [`scripts/`](scripts/) | backup, probing, donor download, tools for boot images, system images and binaries, writing and testing the recovery slot |
 | [`slot/`](slot/) | recipes for the images that go into the recovery slot |
+| [`apps/`](apps/) | programs for Android Wear that are built here: watch faces for a rectangular panel |
 | [`kernel/`](kernel/) | build environment and patches for the kernels used by the rungs |
 | [`donors.tsv`](donors.tsv) | every donor image with size and checksum |
 
