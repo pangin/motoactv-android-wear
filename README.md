@@ -14,8 +14,8 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 > Its screens fit the panel, touch and all five buttons work, Android switches the backlight,
 > Bluetooth turns on under the watch's own name, data survives a restart, and the watch's own
 > battery daemon charges the battery while Wear runs. Android lists the watch's sensors through
-> its own sensor module, and the accelerometer delivers. Next on this rung: pairing with a
-> phone, the light sensor, the clock.
+> its own sensor module, and the accelerometer delivers; the light sensor reports. Next on this
+> rung: pairing with a phone, the clock.
 > The stock firmware stays untouched.
 > Installing and removing: [`docs/install.md`](docs/install.md).
 > Progress: [`rungs/`](rungs/).
