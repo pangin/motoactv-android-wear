@@ -32,8 +32,16 @@ CONFIG_ST_HCI=y
 # Built from the g2-wear tree (kernel/patches/g2), which also turns on the CP15 thread register
 # (HAS_TLS_REG). That one has no prompt and cannot be set here.
 
-# Keep the release string of the kernel on the watch (2.6.32.9-g14d91d3). The stock firmware's
-# loadable modules (the Wi-Fi driver among them) only load into a kernel whose release string
-# matches theirs. Our builds are told apart by the builder name and date in /proc/version.
+# Keep the release string of the kernel on the watch (2.6.32.9-g14d91d3). Our builds are told
+# apart by the builder name and date in /proc/version.
+#
+# This line was also meant to keep the stock firmware's loadable modules (the Wi-Fi driver
+# among them) loadable, and it does the opposite. Read on 2026-12-05, not tried on the watch:
+# Motorola's include/linux/vermagic.h builds the module magic from KERNEL_VER_NOSCM, the
+# release without the SCM suffix. The stock modules say "2.6.32.9 preempt mod_unload ARMv7",
+# and a suffix given here as CONFIG_LOCALVERSION goes into the magic too, so a kernel built
+# with this line would refuse them. The build that first needs a stock module gets the suffix
+# as the SCM part instead (CONFIG_LOCALVERSION_AUTO with a .scmversion file in the tree).
+# Until then the line stays as the kernels on record were built with it.
 CONFIG_LOCALVERSION="-g14d91d3"
 # CONFIG_LOCALVERSION_AUTO is not set

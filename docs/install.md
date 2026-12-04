@@ -121,6 +121,13 @@ an emergency restart), and a normal power-on always starts it. Without a PC: STA
 about 7 seconds switches the watch off, and switching it on starts the stock firmware. The
 development image also goes back by itself after 7 minutes.
 
+"Reset device" in Android Wear's settings is one of these restarts and nothing more. Android's
+reset is a wipe command in `/cache` and a restart into recovery (as AOSP 4.4 has it; this
+build's code was not read). From the slot that restart leads to the stock firmware, the
+build's `/cache` is in RAM, and no recovery ever reads the command (seen on the watch in the
+thirty-first attempt of rung 1: nothing was wiped). To start a build afresh, its `data.img`
+has to be replaced by an empty one.
+
 **For good**:
 
 ```bash
