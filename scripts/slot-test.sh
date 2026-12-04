@@ -281,8 +281,14 @@ else
   # Bluetooth through TI's shared transport (kernel patch 0005): the device nodes, what the kim
   # driver holds, and the Bluetooth properties.
   ash 'ls -l /dev/hci_tty /dev/ttyS1; for f in install dev_name baud_rate flow_cntrl; do echo "kim $f: $(cat /sys/devices/platform/kim/$f)"; done; getprop | grep -i -E "bluetooth|bt\."' > "$OUT/bt.txt" 2>&1
+  # Where /data lives (an image file on the media partition, or RAM), how full it is, and
+  # whether a process without root gets at the media partition.
+  ash 'grep -E " (/data|/cache|/system|/mnt/media) " /proc/mounts; df /data /system; ls -ld /mnt/media; ls /mnt/media/actv-wear 2>&1; ls -la /data/local/tmp; ls /data' > "$OUT/data.txt" 2>&1
 fi
 sheet
+echo "/data: $(awk '$2 == "/data" { d = $1 " " $3 " " $4 } END { print d }' "$OUT/mounts.txt" | cut -c1-80); kernel on ext4, FAT and loop: $(
+  cat "$OUT"/live/*-dmesg.txt "$OUT/dmesg.txt" 2>/dev/null | tr -d '\r' | grep -E 'EXT4-fs|JBD|FAT[:-]|loop[0-9]' |
+  sed 's/^<[0-9]>\[ *[0-9.]*\] //' | sort | uniq -c | awk '{ c = $1; $1 = ""; printf "%s%s x%d", (n++ ? ";" : ""), $0, c }' | cut -c1-600)"
 echo "filesystems: $(awk '{print $NF}' "$OUT/filesystems.txt" | tr '\n' ' ')"
 echo "processes: $(grep -c . "$OUT/ps.txt")"
 # Kernels differ in the format (Motorola's has a flags column and pads names, which may contain
@@ -297,7 +303,7 @@ echo "seconds with pages for the panel (dsi_fps): $(cat "$OUT"/live/*-dmesg.txt 
 echo "backlight in the snapshots, in order: $(for f in "$OUT"/live/*-fb.txt; do
   sed -n 's/^backlight \([0-9]*\).*/\1/p' "$f"; done | tr -d '\r' | uniq -c | awk '{ printf "%s%s x%d", (n++ ? ", " : ""), $2, $1 }')"
 if [ -s "$OUT/input.txt" ]; then
-  echo "touch screen: $(grep -c SYN_REPORT "$OUT/touch.txt" 2>/dev/null || echo 0) reports from the driver; Android: $(
+  echo "touch screen: $(awk '/SYN_REPORT/ { n++ } END { print n + 0 }' "$OUT/touch.txt" 2>/dev/null) reports from the driver; Android: $(
     grep -E 'ConfigurationFile: .|DeviceType:|^ +[XY]: (min=|unknown)' "$OUT/input.txt" | sed 's/^ *//' | tr '\n' ' ')"
   # How the driver reports a lift: as a frame without the contact (what Android 4 expects), or
   # as the contact with ABS_MT_TOUCH_MAJOR 0 (Motorola's driver without kernel patch 0004).
@@ -339,6 +345,10 @@ fi
 
 # ── 6. home ─────────────────────────────────────────────────────────────────
 B="$(boot_id)"
+# Flush twice before leaving. /data may be an image file on the media partition, behind a loop
+# device: a pass flushes the media partition's file system before ext4, so what ext4 then writes
+# without a barrier stays in the page cache of the image file until the next pass.
+ash 'sync; sleep 1; sync' >/dev/null
 if [ "$WAY" = recovery ]; then
   log "$(el) adb reboot recovery (the kernel should make it a plain restart)"
   adb_ reboot recovery </dev/null

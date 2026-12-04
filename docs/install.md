@@ -1,0 +1,132 @@
+# Installing a build, and going back
+
+**한국어 요약** — 포팅한 빌드는 시계의 recovery 파티션(슬롯)과 미디어 파티션의 이미지 파일에만
+설치됩니다. 순정 펌웨어(boot, system, userdata)는 건드리지 않으므로, 전원을 평소처럼 켜면 순정이
+뜨고 recovery로 시작하면 Android Wear가 뜹니다. 설치는 adb로 하거나(아래 "Over adb"), rung이
+닫힌 빌드는 ClockworkMod에서 zip으로 합니다("From the recovery"). 순정으로 완전히 되돌리려면
+`scripts/to-stock.sh` 한 줄이면 됩니다("Back to the stock firmware").
+
+## What "installed" means
+
+| Where | What | Written by |
+|---|---|---|
+| recovery partition (p13, "the slot") | the build's boot image: kernel and ramdisk | `scripts/slot-write.sh` |
+| media partition (p22), `actv-wear/<build>/system.img` | the donor's system image after the transplant, mounted read-only | `scripts/stage-system.sh` |
+| media partition (p22), `actv-wear/<build>/data.img` | the build's `/data`: an ext4 image, 512 MiB | `scripts/stage-data.sh` |
+
+Nothing else is written. A normal power-on starts the stock firmware, as before. The installed
+build starts when the watch is started into the recovery: `adb reboot recovery` from the stock
+firmware. A restart from the build leads back to the stock firmware.
+
+| Rung | Build | State of the installation |
+|---|---|---|
+| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`), and nothing charges the battery while it runs |
+
+A build whose rung has closed is left installed on the project's watch, gets a row here, and a
+package for the recovery.
+
+## Before
+
+- A MOTOACTV whose stock firmware is rooted and has USB debugging on (`adb shell id` answers
+  `uid=0`), with a recovery partition that boots unsigned images. Measured on one unit:
+  [`safety.md`](safety.md).
+- The battery at 60 % or more.
+- `scripts/backup-partitions.sh`, once, and its result copied somewhere else. It is the only
+  copy of that watch's recovery partition, and `to-stock.sh` restores from it.
+- On the PC: bash (Git Bash on Windows), `adb`, `python3`, Docker.
+- Firmware is not in this repository. The donor image is downloaded from a public archive, and
+  two files come from the watch itself: the recovery image whose header the slot image borrows,
+  and the Bluetooth chip's init script. `P` below is the private working directory
+  (`../actv-private` unless `ACTV_PRIVATE` says otherwise).
+
+## Over adb
+
+From the stock firmware, with the watch on USB. Each script checks what it needs and says what
+it does; none of them writes anything but the three places in the table above.
+
+```bash
+P=../actv-private; B=KGW42N
+
+# 1. the donor: download, check, unpack
+scripts/fetch-donor.sh $B
+scripts/unpack-donor.py $P/donors/$B/factory.zip $P/donors/$B
+
+# 2. the system image: the donor's, with the recipe of the build applied
+scripts/transplant.sh $P/donors/$B/system.img transplant/kgw42n/system.debugfs $P/transplanted/$B/system.img
+
+# 3. an empty /data
+scripts/mkdata.sh $P/transplanted/$B/data.img
+
+# 4. the kernel (about five minutes) and the slot's guard
+kernel/fetch-sources.sh && kernel/fetch-sources.sh g2-wear
+kernel/kbuild.sh --variant wear-4.4
+slot/slotguard/build.sh $P/bin/slotguard
+
+# 5. two files from the watch: its recovery image, made reachable over adb, and the
+#    Bluetooth chip's init script
+slot/cwm-adb/build.sh $P/dumps/<your backup>/mmcblk1p13.img $P/slot-images/cwm-adb.img
+adb pull /system/etc/firmware/wl1271.bin $P/work/bt/stock-wl1271.bin
+scripts/hci2bts.py $P/work/bt/stock-wl1271.bin $P/work/bt/wl1271.bts
+
+# 6. the slot image
+slot/kgw42n/build.sh $P/slot-images/cwm-adb.img $P/donors/$B/boot.img \
+    $P/kernels/wear-4.4/zImage $P/bin/slotguard $P/slot-images/kgw42n.img $P/work/bt/wl1271.bts
+
+# 7. onto the watch: two files, then the slot
+scripts/stage-system.sh $P/transplanted/$B/system.img $B      # 256 MiB, about 3 minutes
+scripts/stage-data.sh   $P/transplanted/$B/data.img   $B      # never replaces an existing one
+scripts/slot-write.sh   $P/slot-images/kgw42n.img             # keeps what the slot held before
+
+# 8. start it
+adb reboot recovery            # adb answers after about 40 s, Android Wear is up after about 100 s
+```
+
+To try an image without keeping it in the slot, `scripts/slot-test.sh <image> <name> <seconds>
+recovery` does steps 7 (the slot) and 8, collects logs and screen for that long, and returns to
+the stock firmware. See [`../slot/`](../slot/).
+
+Updating a build keeps its data: write the new slot image, or stage a new system image, and leave
+`data.img` alone. `stage-data.sh` refuses to replace one.
+
+## From the recovery
+
+Not there yet. When a rung closes, its build gets a package for ClockworkMod ("install zip from
+sdcard"): the slot image, the system image and an empty data image in one zip, with an installer
+that copies the two files to `actv-wear/<build>/` and writes the slot image over the recovery
+it runs from. It cannot be published here either, because it contains the donor's system image:
+`scripts/` will get the tool that builds it from the pieces above.
+
+## Back to the stock firmware
+
+The stock firmware was never changed, so there is little to undo.
+
+**For the moment**: restart. `adb reboot` from a build leads to the stock firmware, as does
+every other restart out of the slot that was measured (a restart into recovery, a kernel panic,
+an emergency restart), and a normal power-on always starts it. Without a PC: START + POWER for
+about 7 seconds switches the watch off, and switching it on starts the stock firmware. The
+development image also goes back by itself after 7 minutes.
+
+**For good**:
+
+```bash
+scripts/to-stock.sh            # the recovery partition as it was before the port; the files stay
+scripts/to-stock.sh --files    # the same, and actv-wear/ removed from the media partition
+```
+
+It restarts into the stock firmware if a build is running, writes the recovery partition back
+from the backup (`scripts/backup-partitions.sh` made it; another image can be named instead),
+reads it back, and checks that no recovery request is pending. With `--files` the images of
+every build go as well, and with them what the builds stored: pairing and settings. Without it
+they stay, and writing a build's slot image again brings the build back as it was left.
+
+By hand, without the scripts, from a root shell on the stock firmware:
+
+```bash
+adb push <your backup>/mmcblk1p13.img /mnt/sdcard/recovery.img
+adb shell 'grep recovery /proc/partitions'                    # the partition: mmcblk1p13 on an 8 GB unit
+adb shell 'dd if=/mnt/sdcard/recovery.img of=/dev/block/mmcblk1p13 bs=4096; sync'
+adb shell 'rm -r /mnt/sdcard/actv-wear /mnt/sdcard/recovery.img'
+```
+
+Only ever the partition named `recovery`: [`safety.md`](safety.md) lists the ones that must
+never be written.

@@ -38,7 +38,7 @@ found on the unit.
 | p17 `kpanic` | kernel panic log | not written by us; the kernel writes it on a panic, ours as Motorola's |
 | p18 `system` | stock Android 2.3.4 | leave as it is |
 | p19 `cache`, p20 `preinstall`, p21 `userdata` | stock firmware data | left to the stock firmware |
-| p22 `emstorage` | media, FAT32, 6.7 GiB on an 8 GB unit | **image files for the port live here** |
+| p22 `emstorage` | media, FAT32, 6.7 GiB on an 8 GB unit | **image files for the port live here**, in `actv-wear/`. A build in the slot mounts the partition read-write, for its data image only, and closed to every process but root |
 
 `boot` and `system` stay untouched because together they are the way back: a normal power-on
 boots the stock firmware, and the stock firmware is what charges the battery, including with the

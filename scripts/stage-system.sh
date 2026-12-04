@@ -6,7 +6,8 @@
 # The file lands at actv-wear/<build>/system.img on the media partition (p22, FAT32), which the
 # stock firmware mounts at /mnt/sdcard and the images in the recovery slot mount read-only.
 # The copy is flushed and its MD5 computed on the watch and compared with the original.
-# This is the only kind of write the port makes outside the recovery slot (docs/safety.md).
+# Image files in actv-wear/ are the only kind of write the port makes outside the recovery slot
+# (docs/safety.md); the other one is a build's data image, scripts/stage-data.sh.
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 

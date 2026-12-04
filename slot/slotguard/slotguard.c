@@ -194,6 +194,11 @@ void slotguard_main(long *sp)
         quit(0);
     }
     say("restarting into the stock firmware", -1);
+    /* Twice. /data may be an image file on the media partition, behind a loop device. A pass
+     * flushes the media partition's file system before ext4, so what ext4 then writes without a
+     * barrier stays in the page cache of the image file until the next pass. */
+    sc(SYS_sync, 0, 0, 0, 0);
+    nap(1);
     sc(SYS_sync, 0, 0, 0, 0);
     nap(1);
     sc(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_RESTART, 0);

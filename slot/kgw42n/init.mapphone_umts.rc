@@ -3,7 +3,8 @@
 # androidboot.hardware=mapphone_umts.
 #
 # The donor system image is a file on the media partition (p22, FAT32), mounted read-only through
-# a loop device. /data and /cache are in RAM. Nothing on flash is written.
+# a loop device. /data is a second image file beside it, when there is one (scripts/mkdata.sh,
+# scripts/stage-data.sh); otherwise it is in RAM, like /cache. Nothing else on flash is written.
 
 on init
     mkdir /mnt/media 0700 root root
@@ -12,9 +13,14 @@ on init
 on fs
     # 1777: the donor is a user build, its adbd runs as shell and must be able to create /tmp/stay
     mount tmpfs tmpfs /tmp mode=1777
-    mount vfat /dev/block/mmcblk1p22 /mnt/media ro
+    # The media partition, writable for the data image's sake. umask: init runs with umask 0,
+    # and FAT would hand every file on the partition to every process.
+    mount vfat /dev/block/mmcblk1p22 /mnt/media noatime nosuid nodev umask=0077
     mount ext4 loop@/mnt/media/actv-wear/KGW42N/system.img /system ro
+    # /data: RAM first, then the image over it. Without an image the mount fails, the RAM
+    # stays, and every start is a first start.
     mount tmpfs tmpfs /data mode=0771,uid=1000,gid=1000
+    mount ext4 loop@/mnt/media/actv-wear/KGW42N/data.img /data noatime nosuid nodev
     mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001
 
     # External storage as the Moto 360 sets it up (its init.minnow.rc, which this file replaces):

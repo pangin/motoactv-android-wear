@@ -13,8 +13,9 @@ eMMC
 ├─ p13 recovery   boot image of the current rung  kernel + Wear ramdisk
 └─ p22 emstorage  FAT32, user media
      └─ actv-wear/
-          ├─ <build>/system.img    donor system after the transplant, mounted read-only
-          └─ data.img              /data of the port
+          └─ <build>/
+               ├─ system.img    donor system after the transplant, mounted read-only
+               └─ data.img      /data of that build, ext4
 ```
 
 - The stock firmware is the host. It charges the battery, receives files over USB, and is where
@@ -23,11 +24,19 @@ eMMC
   is under 3 MiB.
 - The system image does not fit the stock system partition (156 MiB) and does not need to: it is
   a file on the media partition, attached with a loop device by the ramdisk.
-- Switching rungs means replacing one boot image and pointing it at another directory.
+- Switching rungs means replacing one boot image and pointing it at another directory. Each
+  build has its own `/data`: Android does not take data from a newer release.
 
-The first experiments use plain loop-mounted images. A file on FAT is a weak home for `/data`
-(double caching, no barriers), so once a rung boots, `/data` moves to a device-mapper linear
-target laid over the extents of the image file. That work is not needed to reach gates A to D.
+Both images are plain loop mounts so far, and for `data.img` the media partition is mounted
+read-write (thirteenth attempt of rung 1). The journal is safe there: this kernel's loop driver
+honours ext4's write barriers by an `fsync` of the image file before and after the block
+(`drivers/block/loop.c`), and ext4 mounts with `barrier=1`. But a file on FAT is a second-best
+home for `/data`. Every block is cached twice, once by ext4 and once as a page of the image
+file, on a watch with 3 MiB free; every commit of the journal costs two `fsync` of the file;
+and the media partition, which holds the owner's music and workouts, has to be writable while
+Android Wear runs. The plan stands: a device-mapper linear target (`CONFIG_BLK_DEV_DM` is on in
+the stock configuration) laid over the extents of each image file, which `FIBMAP` gives. The
+media partition then stays read-only in the slot, and both images lose their second cache.
 
 ## 2. Getting in and out (open)
 

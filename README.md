@@ -7,8 +7,9 @@ Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting fr
 > source, with five patches, runs the donor's system image, a file on the media partition, up to
 > the Wear setup screen, which SurfaceFlinger draws in software and the watch's panel shows.
 > Its screens fit the panel, touch and all five buttons work, Android switches the backlight,
-> and Bluetooth turns on under the watch's own name. Next on this rung: pairing with a phone,
-> persistent data, sensors, charging. The stock firmware stays untouched.
+> Bluetooth turns on under the watch's own name, and data survives a restart. Next on this
+> rung: pairing with a phone, sensors, charging, the GPU. The stock firmware stays untouched.
+> Installing and removing: [`docs/install.md`](docs/install.md).
 > Progress: [`rungs/`](rungs/).
 
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
@@ -36,7 +37,7 @@ Moto 360 hardware (kernel, boot image, hardware abstraction layers, device confi
 | Rung | Release | Android | Build | Donor image | Status |
 |---|---|---|---|---|---|
 | 0 | stock | 2.3.4 | — | — | **nearly done**: backup, measurements, stock kernel rebuilt from source |
-| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: Wear starts completely, to its setup screen, drawn in software, laid out for and shown on the panel; touch, buttons and backlight work; Bluetooth turns on, pairing not tried |
+| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: Wear starts completely, to its setup screen, drawn in software, laid out for and shown on the panel; touch, buttons and backlight work; Bluetooth turns on, pairing not tried; data survives a restart |
 | 2 | 4.4W.1 | 〃 | `KGW42R` | factory image | |
 | 3 | 4.4W.2 | 〃 | `KNX01S` | incremental OTA on `KGW42R` | |
 | 4 | 5.0.1 | 5.0, API 21 | `LWX48T` | incremental OTA on `KNX01S` | |
@@ -111,7 +112,7 @@ that writes; the short version:
 
 | Path | Contents |
 |---|---|
-| [`docs/`](docs/) | ladder, hardware, architecture, safety rules |
+| [`docs/`](docs/) | ladder, hardware, architecture, safety rules; [installing a build and going back to the stock firmware](docs/install.md) |
 | [`rungs/`](rungs/) | one log per rung: plan, measurements, what worked and what did not |
 | [`scripts/`](scripts/) | backup, probing, donor download, tools for boot images, system images and binaries, writing and testing the recovery slot |
 | [`slot/`](slot/) | recipes for the images that go into the recovery slot |
