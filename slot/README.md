@@ -83,7 +83,8 @@ nodes and the shared transport driver's files (`bt.txt`) and sums up what the dr
 Android logged about the adapter. `ACTV_ON_START='sleep 20; input tap 110 88'` runs a command on
 the watch once Android has started: here a tap, with which a test walks through the first setup
 page by itself. `ACTV_PUSH='<host file>=<path on the watch>'` copies files there just before,
-for instance a tool to `/data/local/tmp`.
+for instance a tool to `/data/local/tmp`. `ACTV_ON_SLOT` is a command run as soon as the slot
+answers over adb, for an image whose Android does not start (output in `on-slot.txt`).
 The slot is told from the stock firmware by the kernel command line (only images for the slot
 name `p1(mbmloader)`), and a restart by the boot id. Measured on 2026-12-03: adb answers about 30 s after `adb reboot recovery`, the
 stock firmware is back about 100 s after the start. Results: [`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md).

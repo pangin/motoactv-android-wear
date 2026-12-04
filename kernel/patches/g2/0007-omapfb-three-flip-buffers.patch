@@ -1,0 +1,53 @@
+omapfb: room for three of the PowerVR 1.10 driver's buffers in the framebuffer
+
+Where no size is given for a framebuffer, omapfb takes "w * h * bytespp * 2 + 8192" bytes with
+the comment "pvr drivers require double buffered fb". That is two buffers of the PowerVR 1.6
+display driver, which rounded a buffer up to a page and flipped by setting the overlay's
+address. The 1.10 driver (patch 0006) flips by panning the framebuffer, so each of its buffers
+starts on a line and on a page: it rounds the size of one up to the least common multiple of
+line length and page size, and offers as many buffers as fit.
+
+On this watch (220 x 176, 32 bits: 880 bytes a line) that multiple is 225,280 bytes, 256
+lines, and the framebuffer was 319,488 bytes: one buffer. The driver then offers a flip chain
+of one, and the gralloc module of the 1.10 userspace does not open the framebuffer
+(SurfaceFlinger: "failed to open framebuffer (Bad address)", with the services initialised
+and the display registered: twenty-first attempt of rung 1).
+
+The size is now three buffers as the 1.10 driver lays them out: 675,840 bytes here, out of the
+1 MiB this configuration reserves for video memory (CONFIG_OMAP2_VRAM_SIZE=1), which has no
+other user (CONFIG_FB_OMAP2_NUM_FBS=1).
+
+diff -urN a/drivers/video/omap2/omapfb/omapfb-main.c b/drivers/video/omap2/omapfb/omapfb-main.c
+--- a/drivers/video/omap2/omapfb/omapfb-main.c	2026-12-04 19:42:14.812366900 +0900
++++ b/drivers/video/omap2/omapfb/omapfb-main.c	2026-12-04 19:44:33.351725100 +0900
+@@ -29,6 +29,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/omapfb.h>
+ #include <linux/earlysuspend.h>
++#include <linux/gcd.h>
+ 
+ #include <plat/display.h>
+ #include <plat/vram.h>
+@@ -1465,8 +1466,20 @@
+ 			DBG("adjusting fb mem size for VRFB, %u -> %lu\n",
+ 					w * h * bytespp, size);
+ 		} else {
+-		/* pvr drivers require double buffered fb */
+-		size = w * h * bytespp * 2 + 8192;
++			/*
++			 * The PowerVR display driver (drivers/gpu/pvr/omaplfb) keeps the
++			 * buffers it flips between in this memory. The 1.10 driver
++			 * flips by panning, so each buffer has to start on a line and
++			 * on a page: it rounds the size of one up to the least common
++			 * multiple of the two and counts how many of those fit. Room
++			 * for three. (The 1.6 driver set the overlay's address instead
++			 * and rounded to a page; "w * h * bytespp * 2 + 8192" was two
++			 * of its buffers.)
++			 */
++			unsigned long line = w * bytespp;
++			unsigned long unit = line / gcd(line, PAGE_SIZE) * PAGE_SIZE;
++
++			size = 3 * roundup(line * h, unit);
+ 		}
+ 	}
+ 

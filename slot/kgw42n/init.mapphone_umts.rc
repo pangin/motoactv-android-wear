@@ -113,6 +113,15 @@ service uim /system/bin/uim-sysfs
     user bluetooth
     group bluetooth net_bt_admin
 
+# The PowerVR services in the kernel are initialised from user space, once, before anything
+# draws: the Defy's pvrsrvinit for the 1.10 driver, as the stock firmware runs its own for 1.6
+# and the Moto 360 its pvrsrvctl for 1.12. Class core, so that it has run when SurfaceFlinger
+# (class main) starts.
+service pvrsrv /system/bin/pvrsrvinit
+    class core
+    user root
+    oneshot
+
 # The FUSE daemon behind /mnt/shell/emulated, as on the Moto 360 (1023 is media_rw).
 service sdcard /system/bin/sdcard -u 1023 -g 1023 -l /data/media /mnt/shell/emulated
     class main

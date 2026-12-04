@@ -23,6 +23,9 @@ Besides debugfs's own commands a recipe may say
   This is how programs that only exist for this watch get into a donor image (its battery
   daemon, the loader of its sensor processor) without being stored here. Afterwards the file
   is compared with the backup's, mode and owner included;
+- `vendor <file> <path> <mode> <uid> <gid>` to take a file from a directory of files fetched
+  from elsewhere, named as the fifth argument: the PowerVR libraries `scripts/fetch-sgx.sh`
+  downloads, by the table [`sgx-defy.tsv`](sgx-defy.tsv). Checked like a `stock` line;
 - `patch <path> <offset> <old hex> <new hex>` to replace bytes of a file. `scripts/ext4.py patch`
   writes them where the file's data is stored, and only if the old bytes are found there, so the
   inode, its times and its attributes stay as they are. Afterwards the file is compared with the
@@ -38,3 +41,4 @@ stored here.
 | Recipe | For | Changes |
 |---|---|---|
 | [`kgw42n/system.debugfs`](kgw42n/system.debugfs) | rung 1: the donor userspace with software drawing | 10 files removed: PowerVR 1.12 libraries, the Moto 360 hardware composer and hardware modules, two programs that address the donor's partitions by number. The lights module stays: it drives the backlight node the MOTOACTV's kernel has too. The software renderer copied to `libGLES_soft.so`, a name Android 4.4's EGL loader accepts. One byte of `libsurfaceflinger.so` patched: two frame buffers instead of three, which is all `gralloc.default` can give (on the watch since the fifth 1b attempt: SurfaceFlinger then runs for a whole test). Three values in `framework-res.apk`'s `resources.arsc`, with the entry's CRC-32: a rectangular screen instead of a round one, no window outset below it (prepared after the ninth attempt). Both copies of the name `Moto 360` in `bluetooth.default.so` become `MOTOACTV`: the Bluetooth stack's default name, compiled in (on the watch in the twelfth attempt). Five files of the watch's own firmware added (`stock` lines): `battd`, which charges the battery (on the watch in the seventeenth attempt), `msp430` with the sensor processor's firmware (eighteenth), and the sensor module, as `sensors.mapphone_umts.so` (nineteenth) |
+| [`kgw42n/sgx.debugfs`](kgw42n/sgx.debugfs) | rung 1, step 1c: the GPU's userspace. Applied to the image of `system.debugfs`: `scripts/transplant.sh <that image> transplant/kgw42n/sgx.debugfs <output> "" <vendor directory>` | The rest of the donor's PowerVR 1.12 set removed (9 files) and `libGLES_soft.so`, which the EGL loader would take before any separate driver. 13 files of the Motorola Defy's PowerVR 1.10 set for Android 4.4 added (`vendor` lines), the build of the kernel driver since kernel patch 0006. Not the image to install yet: the services start, SurfaceFlinger does not (twenty-first attempt) |

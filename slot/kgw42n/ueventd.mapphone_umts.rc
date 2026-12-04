@@ -3,3 +3,7 @@
 
 # Bluetooth through TI's shared transport (kernel patch 0005), as on the Moto 360.
 /dev/hci_tty              0660   bluetooth  net_bt_stack
+
+# The PowerVR services' node (kernel patch 0006): every process that draws with the GPU opens
+# it. Without this line it is root's alone (twentieth attempt).
+/dev/pvrsrvkm             0666   root       root

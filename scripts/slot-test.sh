@@ -19,6 +19,8 @@
 #      ACTV_ON_START is a shell command run once on the watch at that moment, in the
 #      background (for example 'sleep 20; input tap 110 88' to pick a language in the setup).
 #      ACTV_PUSH, a list of <host file>=<path on the watch>, is copied there just before it.
+#      ACTV_ON_SLOT is a shell command run once as soon as the slot answers over adb, whether
+#      Android ever starts or not: for an image whose Android does not come up.
 #      A restart during the watch is told by the boot id, and where the watch went afterwards
 #      is recorded. With ACTV_DENSITIES (for example "140 120") Android then gets each of these
 #      screen densities in turn, its screen is woken and a snapshot taken, and finally its own
@@ -212,6 +214,11 @@ if [ "$(running)" = stock ]; then
 fi
 BOOT="$(boot_id)"
 ok "$(el) the slot answers over adb ($(ash getprop ro.product.device), $(ash id | cut -d' ' -f1))"
+# ACTV_ON_SLOT, once, now; its output goes to on-slot.txt.
+if [ -n "${ACTV_ON_SLOT:-}" ]; then
+  ash "$ACTV_ON_SLOT" > "$OUT/on-slot.txt" 2>&1 &
+  log "$(el) on the watch, once: $ACTV_ON_SLOT"
+fi
 # The image's own way home (probe: 3 minutes, slotguard in kgw42n: 7 minutes) stays armed, so
 # that the watch returns even if this script dies. [seconds] has to leave room for it.
 RESULT=slot-ok

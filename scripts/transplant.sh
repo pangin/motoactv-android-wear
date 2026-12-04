@@ -109,9 +109,15 @@ docker_run --rm -v "$(hostpath "$OUTDIR"):/work" "$TOOLS_IMG" bash -c "
 EMPTY_MD5=d41d8cd98f00b204e9800998ecf8427e
 bad=0
 declare -A WANT=()
+# A path that the recipe removes and then fills again from elsewhere is checked as the new file.
+declare -A REFILLED=()
+while read -r cmd a b rest; do
+  case "$cmd" in stock|vendor|copy) REFILLED[$b]=1 ;; esac
+done < <(recipe)
 while read -r cmd a b c d e; do
   case "$cmd" in
     rm)
+      [ -n "${REFILLED[$a]:-}" ] && continue
       if "$PY" "$EXT4" cat "$IMG" "${a#/}" >/dev/null 2>&1; then warn "still present: $a"; bad=1; fi ;;
     stock|vendor)
       if [ "$cmd" = stock ]; then

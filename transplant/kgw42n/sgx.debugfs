@@ -1,0 +1,42 @@
+# KGW42N system image, rung 1 step 1c: the GPU's userspace.
+# A second recipe, applied by scripts/transplant.sh to the image system.debugfs makes:
+#   scripts/transplant.sh <image of system.debugfs> transplant/kgw42n/sgx.debugfs <output> "" <vendor directory>
+# Until the GPU draws (see rungs/01-kgw42n.md), the image to install is the first recipe's.
+#
+# PowerVR userspace only works with a kernel driver of its own build. The donor's set is 1.12,
+# which no 2.6.32 kernel has. The kernel built here carries the Motorola Defy's 1.10 driver
+# (kernel patch 0006), and the Defy's libraries for Android 4.4 are built for exactly that one
+# (1.10@956079): scripts/fetch-sgx.sh fetches them into the vendor directory. The rest of the
+# donor's set goes (system.debugfs already removed its three drivers and its gralloc module),
+# and the Defy's takes its place, file for file: the three EGL and GLES drivers, the gralloc
+# module (found as gralloc.<ro.board.platform>.so, omap3) and the services libraries.
+# pvrsrvinit, which the slot's board file starts, initialises the services in the kernel, as
+# the donor's pvrsrvctl did for 1.12.
+
+# The software renderer under its second name. Android 4.4's EGL loader takes a libGLES_*.so
+# as the whole driver before it looks for the three separate ones, so with this file present
+# the PowerVR drivers would never be loaded.
+rm /lib/egl/libGLES_soft.so
+
+rm /lib/libIMGegl.so
+rm /lib/libPVRScopeServices.so
+rm /lib/libglslcompiler.so
+rm /lib/libpvr2d.so
+rm /lib/libpvrANDROID_WSEGL.so
+rm /lib/libsrv_init.so
+rm /lib/libsrv_um.so
+rm /lib/libusc.so
+rm /bin/pvrsrvctl_SGX530_125
+vendor libEGL_POWERVR_SGX530_125.so /lib/egl/libEGL_POWERVR_SGX530_125.so 0644 0 0
+vendor libGLESv1_CM_POWERVR_SGX530_125.so /lib/egl/libGLESv1_CM_POWERVR_SGX530_125.so 0644 0 0
+vendor libGLESv2_POWERVR_SGX530_125.so /lib/egl/libGLESv2_POWERVR_SGX530_125.so 0644 0 0
+vendor gralloc.omap3.so /lib/hw/gralloc.omap3.so 0644 0 0
+vendor libIMGegl.so /lib/libIMGegl.so 0644 0 0
+vendor libPVRScopeServices.so /lib/libPVRScopeServices.so 0644 0 0
+vendor libglslcompiler.so /lib/libglslcompiler.so 0644 0 0
+vendor libpvr2d.so /lib/libpvr2d.so 0644 0 0
+vendor libpvrANDROID_WSEGL.so /lib/libpvrANDROID_WSEGL.so 0644 0 0
+vendor libsrv_init.so /lib/libsrv_init.so 0644 0 0
+vendor libsrv_um.so /lib/libsrv_um.so 0644 0 0
+vendor libusc.so /lib/libusc.so 0644 0 0
+vendor pvrsrvinit /bin/pvrsrvinit 0755 0 2000
