@@ -31,6 +31,11 @@ CONFIG_IP_NF_MANGLE=y
 CONFIG_NETFILTER_TPROXY=y
 CONFIG_NETFILTER_XT_TARGET_TPROXY=y
 
+# The donor configures ifb0 with 192.168.167.239, which the kernel then selects
+# as the source for the loopback proxy route. The recovery boot loads no modules,
+# so the stock defconfig's CONFIG_IFB=m leaves that interface absent.
+CONFIG_IFB=y
+
 # The PowerVR driver of the g2-wear tree is the Defy's 1.10 (kernel/patches/g2/imports).
 # GPU_CONTROL is an extra of the Defy's kernel, on by default, that this port does not use.
 # CONFIG_GPU_CONTROL is not set
