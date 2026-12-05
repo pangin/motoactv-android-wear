@@ -81,6 +81,35 @@ rm /lib/hw/power.minnow.so
 rm /app/ClockworkFitness.apk
 rm /app/ClockworkFitness.odex
 
+# Firmware and programs for Moto 360 hardware this watch does not have, taken out by the
+# owner's rule (../README.md). Nothing in the port opens them: the slot's init starts neither
+# program, and the kernel here asks for one firmware file only, the Bluetooth chip's own script,
+# which is in the ramdisk ("kim: firmware: requesting TIInit_7.6.15.bts").
+#   - the sensor hub (M4), where this watch has an MSP430: three firmware images, and m4setup,
+#     which works on /sys/bus/iio;
+#   - the audio DSP (C55) with its always-on voice recognition: adspd, which works on
+#     /sys/devices/platform/c55_ctrl, the five files it names, and their version note;
+#   - the WL18xx radio, where this watch has a WL1271: its Bluetooth scripts, its Wi-Fi
+#     firmware and configuration, and the Moto 360's Wi-Fi calibration.
+rm /etc/firmware/m4sensorhub-p0_minnow.bin
+rm /etc/firmware/m4sensorhub-p1_casper.bin
+rm /etc/firmware/m4sensorhub-p2_5_minnow.bin
+rm /bin/m4setup
+rm /etc/firmware/VRGain.bin
+rm /etc/firmware/aonvr1.bin
+rm /etc/firmware/aonvr2.bin
+rm /etc/firmware/vr_am.bin
+rm /etc/firmware/vr_lm.bin
+rm /etc/firmware/vr_version.txt
+rm /bin/adspd
+rm /etc/firmware/TIInit_11.8.32.bts
+rm /etc/firmware/wl1851.bin
+rm /etc/firmware/wl1851_LE.bin
+rm /etc/firmware/ti-connectivity/wl18xx-fw-2.bin
+rm /etc/firmware/ti-connectivity/wl18xx-conf.bin
+rm /etc/firmware/ti-connectivity/wl1271-nvs.bin
+rmdir /etc/firmware/ti-connectivity
+
 # Charging. On this watch neither the kernel nor the Moto 360's healthd programs the charger:
 # the stock firmware's battd does, and it also hands the battery driver the level, voltage and
 # temperature that Android reads (sixteenth attempt: without it the charge current is 0, the
