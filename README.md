@@ -36,7 +36,11 @@ watch's recovery slot. The stock firmware is not touched and still starts on a n
 | Clock | wrong until a phone sets it |
 | Wi-Fi | not before 5.1.1: Android Wear has no Wi-Fi below that |
 | Sound | not tried. The watch has no microphone and no vibrator |
-| GPS, FM, ANT+ | not tried |
+| GPS | hardware nodes present; local provider/fix not verified |
+| FM radio (receive) | audio PCM endpoint present; tuning and audio not verified |
+| ANT+ | not yet tested |
+
+See the [on-device acceptance gates](docs/validation.md) for what each status means.
 | Sleep with the cable unplugged | not tried |
 | Steps, heart rate | Android gets no step counter and no heart rate sensor from this watch; Google's Fitness is taken out of the image |
 
