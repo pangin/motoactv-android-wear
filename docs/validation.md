@@ -26,14 +26,15 @@ public validation log; report satellite counts/fix timing without coordinates.
 
 ## KGW42N (4.4W.1): hardware baseline, 2026-12-06 KST
 
-- Booted the existing recovery image. The stock 220×176 panel rendered the Wear face when
-  the regular home activity was launched directly. Default HOME still enters setup; not a pass.
-- Fresh bonding and the Wear peer handshake both succeeded with phone app 2.66. Time and locale
-  were received. The watch still displayed the install prompt, so do not mark setup complete.
-  The successful bond used PairActivity, whose completion closed its own dialog without
-  disabling the setup launcher. The candidate delegates that real completion to the normal
-  MainActivity finish path. Watch Dalvik checksum and temporary startup checks passed; a
-  new authenticated pairing and default HOME after reboot are still required.
+- With the original setup code, repeated pairing and the Wear handshake worked, but default
+  HOME still selected the setup launcher. Time and locale were received.
+- With the temporary setup fix on the watch and Wear 2.66 data preserved, the initial pairing
+  failed (Bluetooth status 9). After backing out and retrying, the watch displayed PairActivity,
+  reached BOND_BONDED, and completed the Wear peer handshake. The phone reported connected.
+  The Wear watch face was active and the setup MainActivity was disabled by the app, not by ADB.
+  The temporary file was removed and the original file hash verified; the bond and the new
+  launcher state were kept. No firmware was flashed. First-attempt pairing and cold-boot
+  behavior with the complete image are still unverified, as are phone notifications.
 - IFB restored the stock-style proxy source address; temporary DNS override let the watch pass
   Google check-in twice. Repeated UDP DNS still failed. The IFB-integrated kernel was built,
   but this firmware image has not been written or booted.

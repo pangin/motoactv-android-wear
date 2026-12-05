@@ -13,7 +13,7 @@ The pictures are the watch's own framebuffer, 220×176 pixels, at twice the size
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
 Moto 360 1세대의 시스템 이미지를 가장 초기 빌드(4.4W.1, KGW42N)부터 한 단계씩 올려 가며 옮깁니다.
 지금은 4.4W.1이 리커버리 슬롯에서 Wear 홈까지 뜨고, GPU 화면·터치·버튼·충전·가속도 센서가 동작하며,
-폰 페어링은 아직입니다. 순정 펌웨어는 건드리지 않습니다. 설치와 순정 복귀는
+Wear 2.66과 페어링 및 임시 수정본의 홈 전환을 확인했습니다. 재부팅 후 검증은 남았습니다. 순정 펌웨어는 건드리지 않습니다. 설치와 순정 복귀는
 [`docs/install.md`](docs/install.md)에 있습니다.
 
 ## Status
@@ -23,7 +23,7 @@ watch's recovery slot. The stock firmware is not touched and still starts on a n
 
 | | On 4.4W.1 |
 |---|---|
-| Boot to the Wear home | home renders when opened directly; default HOME still opens setup |
+| Boot to the Wear home | a fresh successful bond with the temporary setup fix left the normal watch face active and the setup launcher disabled; cold boot not verified |
 | Display, 220×176, drawn through the GPU (PowerVR SGX530) | works |
 | Touch screen, the five buttons, backlight | work |
 | Watch faces | Motorola's six fit the panel, and two for a rectangular panel are built here ([`apps/faces/`](apps/faces/)). Known fault: in one start of five the face stayed black |
@@ -32,7 +32,7 @@ watch's recovery slot. The stock firmware is not touched and still starts on a n
 | Accelerometer | works |
 | Light sensor | reports; not tried in strong light |
 | Compass, proximity sensor | listed by Android, not tried |
-| Bluetooth | paired and exchanged Wear data with phone app 2.66; watch setup did not finish |
+| Bluetooth | paired and completed the Wear handshake with phone app 2.66 on retry; one initial attempt failed |
 | Clock | phone time and locale sync observed after pairing |
 | Wi-Fi | not before 5.1.1: Android Wear has no Wi-Fi below that |
 | Sound | not tried. The watch has no microphone and no vibrator |
