@@ -23,7 +23,7 @@ watch's recovery slot. The stock firmware is not touched and still starts on a n
 
 | | On 4.4W.1 |
 |---|---|
-| Boot to the Wear home | works |
+| Boot to the Wear home | home renders when opened directly; default HOME still opens setup |
 | Display, 220×176, drawn through the GPU (PowerVR SGX530) | works |
 | Touch screen, the five buttons, backlight | work |
 | Watch faces | Motorola's six fit the panel, and two for a rectangular panel are built here ([`apps/faces/`](apps/faces/)). Known fault: in one start of five the face stayed black |
@@ -32,17 +32,17 @@ watch's recovery slot. The stock firmware is not touched and still starts on a n
 | Accelerometer | works |
 | Light sensor | reports; not tried in strong light |
 | Compass, proximity sensor | listed by Android, not tried |
-| Bluetooth | turns on and is discoverable; pairing with a phone not tried yet |
-| Clock | wrong until a phone sets it |
+| Bluetooth | paired and exchanged Wear data with phone app 2.66; watch setup did not finish |
+| Clock | phone time and locale sync observed after pairing |
 | Wi-Fi | not before 5.1.1: Android Wear has no Wi-Fi below that |
 | Sound | not tried. The watch has no microphone and no vibrator |
 | GPS | hardware nodes present; local provider/fix not verified |
 | FM radio (receive) | audio PCM endpoint present; tuning and audio not verified |
 | ANT+ | not yet tested |
-
-See the [on-device acceptance gates](docs/validation.md) for what each status means.
 | Sleep with the cable unplugged | not tried |
 | Steps, heart rate | Android gets no step counter and no heart rate sensor from this watch; Google's Fitness is taken out of the image |
+
+See the [on-device acceptance gates](docs/validation.md) for what each status means.
 
 Every attempt, with what was measured: [`rungs/01-kgw42n.md`](rungs/01-kgw42n.md).
 
