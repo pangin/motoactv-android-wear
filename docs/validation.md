@@ -30,6 +30,10 @@ public validation log; report satellite counts/fix timing without coordinates.
   the regular home activity was launched directly. Default HOME still enters setup; not a pass.
 - Fresh bonding and the Wear peer handshake both succeeded with phone app 2.66. Time and locale
   were received. The watch still displayed the install prompt, so do not mark setup complete.
+  The successful bond used PairActivity, whose completion closed its own dialog without
+  disabling the setup launcher. The candidate delegates that real completion to the normal
+  MainActivity finish path. Watch Dalvik checksum and temporary startup checks passed; a
+  new authenticated pairing and default HOME after reboot are still required.
 - IFB restored the stock-style proxy source address; temporary DNS override let the watch pass
   Google check-in twice. Repeated UDP DNS still failed. The IFB-integrated kernel was built,
   but this firmware image has not been written or booted.
