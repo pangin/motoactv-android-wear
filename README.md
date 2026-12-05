@@ -1,51 +1,53 @@
-# motoactv-android-wear
+# Android Wear for the Motorola MOTOACTV
 
-Android Wear on the Motorola MOTOACTV (2011), one release at a time, starting from the very first one.
+Android Wear on the Motorola MOTOACTV (2011). The system images of the first Moto 360, which is
+built around the same processor, are moved onto the watch one release at a time, starting from
+the very first one.
 
-> **Status: rung 1, steps 1c to 1e.** Android Wear 4.4W (KGW42N, the Moto 360's first release)
-> starts completely on the MOTOACTV from the recovery slot: a kernel built here from Motorola's
-> source, with seven patches, runs the donor's system image, a file on the media partition, up to
-> the Wear home. SurfaceFlinger composes through the GPU: the Motorola Defy's PowerVR 1.10
-> libraries over the same driver in the kernel, with the colours right, which the software
-> drawing before it had exchanged. The home shows its watch face. Motorola's round faces, made
-> for the Moto 360's 320 pixels, are laid out again to fit the panel's height, and two faces
-> for a rectangle are built here ([`apps/faces/`](apps/faces/)); the home's list offers both
-> kinds.
-> Its screens fit the panel, touch and all five buttons work, Android switches the backlight,
-> Bluetooth turns on under the watch's own name, data survives a restart, and the watch's own
-> battery daemon charges the battery while Wear runs. Android lists the watch's sensors through
-> its own sensor module, and the accelerometer delivers; the light sensor reports. Next on this
-> rung: pairing with a phone, the clock.
-> The stock firmware stays untouched.
-> Installing and removing: [`docs/install.md`](docs/install.md).
-> Progress: [`rungs/`](rungs/).
+| ![the Wear home with a digital face](docs/img/home-digital.png) | ![the Wear home with an analog face](docs/img/home-analog.png) | ![the Wear home with Motorola's Dials face](docs/img/home-dials.png) | ![the home's list of faces](docs/img/faces.png) |
+|---|---|---|---|
+| the Wear home, with a face built here | the other face built here | one of Motorola's round faces | choosing a face |
+
+The pictures are the watch's own framebuffer, 220×176 pixels, at twice the size.
 
 **한국어 요약** — 2011년식 MOTOACTV(F100/G2)에 Android Wear를 이식합니다. 같은 SoC(OMAP3630)를 쓰는
 Moto 360 1세대의 시스템 이미지를 가장 초기 빌드(4.4W.1, KGW42N)부터 한 단계씩 올려 가며 옮깁니다.
-순정 펌웨어는 건드리지 않고, 실험은 recovery 슬롯과 미디어 파티션의 이미지 파일에서만 합니다.
+지금은 4.4W.1이 리커버리 슬롯에서 Wear 홈까지 뜨고, GPU 화면·터치·버튼·충전·가속도 센서가 동작하며,
+폰 페어링은 아직입니다. 순정 펌웨어는 건드리지 않습니다. 설치와 순정 복귀는
+[`docs/install.md`](docs/install.md)에 있습니다.
 
-## What this is
+## Status
 
-The MOTOACTV is a fitness watch from 2011: TI OMAP3630, PowerVR SGX530, 256 MB of RAM, a 220×176
-screen, Android 2.3.4 on Linux 2.6.32.9. Android Wear appeared three years later. The first
-Moto 360 (codename *minnow*) was built around the same OMAP3630 and received every Android Wear
-release from 4.4W.1 to 6.0.1.
+**In work: Android Wear 4.4W.1 (`KGW42N`), the first of eight builds.** It starts from the
+watch's recovery slot. The stock firmware is not touched and still starts on a normal power-on.
 
-This project moves those Moto 360 system images onto the MOTOACTV. It starts with the earliest
-release and climbs one release at a time, so that every step adds one new class of problem and
-leaves a working rung to fall back to.
+| | On 4.4W.1 |
+|---|---|
+| Boot to the Wear home | works |
+| Display, 220×176, drawn through the GPU (PowerVR SGX530) | works |
+| Touch screen, the five buttons, backlight | work |
+| Watch faces | Motorola's six fit the panel, and two for a rectangular panel are built here ([`apps/faces/`](apps/faces/)). Known fault: in one start of five the face stayed black |
+| Data over restarts | kept |
+| Charging while Wear runs | works (watched with a full battery only) |
+| Accelerometer | works |
+| Light sensor | reports; not tried in strong light |
+| Compass, proximity sensor | listed by Android, not tried |
+| Bluetooth | turns on and is discoverable; pairing with a phone not tried yet |
+| Clock | wrong until a phone sets it |
+| Wi-Fi | not before 5.1.1: Android Wear has no Wi-Fi below that |
+| Sound | not tried. The watch has no microphone and no vibrator |
+| GPS, FM, ANT+ | not tried |
+| Sleep with the cable unplugged | not tried |
+| Steps, heart rate | Android gets no step counter and no heart rate sensor from this watch; Google's Fitness is taken out of the image |
 
-Android Wear was never open source. AOSP has the base platform of each release, but the Wear
-framework and the home app were only ever shipped as binaries. So this is a transplant, not a
-source build: each rung takes a complete Moto 360 system image and replaces what is tied to the
-Moto 360 hardware (kernel, boot image, hardware abstraction layers, device configuration).
+Every attempt, with what was measured: [`rungs/01-kgw42n.md`](rungs/01-kgw42n.md).
 
-## The ladder
+## Builds
 
 | Rung | Release | Android | Build | Donor image | Status |
 |---|---|---|---|---|---|
 | 0 | stock | 2.3.4 | — | — | **nearly done**: backup, measurements, stock kernel rebuilt from source |
-| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**: Wear starts completely, to its setup screen, drawn in software, laid out for and shown on the panel; touch, buttons and backlight work; Bluetooth turns on, pairing not tried; data survives a restart |
+| 1 | 4.4W.1 (Android Wear 1.0.1) | 4.4 "KitKat for watches", API 20 | `KGW42N` | factory image | **in progress**, see above |
 | 2 | 4.4W.1 | 〃 | `KGW42R` | factory image | |
 | 3 | 4.4W.2 | 〃 | `KNX01S` | incremental OTA on `KGW42R` | |
 | 4 | 5.0.1 | 5.0, API 21 | `LWX48T` | incremental OTA on `KNX01S` | |
@@ -55,22 +57,46 @@ Moto 360 hardware (kernel, boot image, hardware abstraction layers, device confi
 | 8 | 6.0.1 | 6.0, API 23 | `MEC23I` | full OTA | |
 
 The Moto 360 stopped at 6.0.1 and it is the only Android Wear watch built on this SoC, so the
-transplant route ends at rung 8. Details, checksums and what each rung is expected to add:
+route ends at rung 8. Details, checksums and what each rung is expected to add:
 [`docs/ladder.md`](docs/ladder.md).
 
-### Why bottom-up
+## Downloads
 
-1. **Memory.** The watch has 243 MiB of usable RAM; the donor has 512 MB. The first release is the
-   lightest one: it runs Dalvik, so nothing is compiled ahead of time at boot, and its system
-   image is the smallest. Android 5.0 brings ART and its compiler, which is the first point where
-   256 MB may simply not be enough.
-2. **One problem at a time.** Rung 1 carries all of the hardware work (kernel, display, GPU,
-   touch, charging). After that, each release adds a known change: ART and mandatory SELinux at
-   5.0, a squashfs system image during 5.1.1, a different GPU driver build at 6.0.1.
-3. **A way back.** Every finished rung is a system that boots. A rung that cannot be made to work
-   does not take the previous ones with it.
+Nothing is released yet. A build gets a release when its rung is closed.
 
-## How a rung is put on the watch
+## Install
+
+What you need:
+
+- a MOTOACTV whose stock firmware is rooted and has USB debugging on, with a recovery partition
+  that boots unsigned images, and its battery at 60 % or more;
+- a backup of every partition (`scripts/backup-partitions.sh`), kept somewhere else as well;
+- a PC with bash (Git Bash on Windows), `adb`, `python3`, Docker and a JDK.
+
+A build is put together on the PC and installed over adb, in eight steps:
+[`docs/install.md`](docs/install.md). It goes into two places only: a boot image in the recovery
+partition, and image files on the media partition. Afterwards
+
+```bash
+adb reboot recovery        # from the stock firmware: Android Wear is up after about 100 s
+adb reboot                 # from Android Wear: back to the stock firmware
+scripts/to-stock.sh        # for good: the recovery partition as it was before
+```
+
+What gets installed today is the development image: it returns to the stock firmware by itself
+7 minutes after its start unless told to stay, and gives adb a shell without a key. Installing
+from the recovery's menu, as a zip, is not there yet.
+
+## Build
+
+Everything is built by the steps of [`docs/install.md`](docs/install.md). The parts:
+
+| Part | From | With |
+|---|---|---|
+| Kernel | Motorola's 2.6.32.9 source for the watch and seven patches ([`kernel/`](kernel/)) | `kernel/fetch-sources.sh`, `kernel/kbuild.sh --variant wear-4.4`, in Docker |
+| System image | the Moto 360's image and two recipes ([`transplant/`](transplant/)) | `scripts/transplant.sh` |
+| Boot image for the recovery slot | the kernel, and the donor's ramdisk adapted to this watch ([`slot/`](slot/)) | `slot/kgw42n/build.sh` |
+| Watch faces | [`apps/faces/`](apps/faces/) | `apps/faces/build.sh` |
 
 ```
 Moto 360 image                 this repository                         MOTOACTV
@@ -82,10 +108,31 @@ boot image (ramdisk only) ──►  ramdisk adapted to this boot chain     ─�
                                source, with what Android 4.4+ needs        slot (p13)
 ```
 
-The stock firmware in the boot and system partitions is never modified. A normal power-on boots
-the original Android 2.3.4, which is also the only thing known to charge the battery correctly.
-The experimental system is entered from there and lives entirely in the recovery slot and in
-files on the media partition. Design and open questions: [`docs/architecture.md`](docs/architecture.md).
+Design and open questions: [`docs/architecture.md`](docs/architecture.md).
+
+## What this is
+
+The MOTOACTV is a fitness watch from 2011: TI OMAP3630, PowerVR SGX530, 256 MB of RAM, a 220×176
+screen, Android 2.3.4 on Linux 2.6.32.9. Android Wear appeared three years later. The first
+Moto 360 (codename *minnow*) was built around the same OMAP3630 and received every Android Wear
+release from 4.4W.1 to 6.0.1.
+
+Android Wear was never open source. AOSP has the base platform of each release, but the Wear
+framework and the home app were only ever shipped as binaries. So this is a transplant, not a
+source build: each rung takes a complete Moto 360 system image and replaces what is tied to the
+Moto 360 hardware (kernel, boot image, hardware abstraction layers, device configuration).
+
+It starts with the earliest release and climbs one release at a time:
+
+1. **Memory.** The watch has 243 MiB of usable RAM; the donor has 512 MB. The first release is the
+   lightest one: it runs Dalvik, so nothing is compiled ahead of time at boot, and its system
+   image is the smallest. Android 5.0 brings ART and its compiler, which is the first point where
+   256 MB may simply not be enough.
+2. **One problem at a time.** Rung 1 carries all of the hardware work (kernel, display, GPU,
+   touch, charging). After that, each release adds a known change: ART and mandatory SELinux at
+   5.0, a squashfs system image during 5.1.1, a different GPU driver build at 6.0.1.
+3. **A way back.** Every finished rung is a system that boots. A rung that cannot be made to work
+   does not take the previous ones with it.
 
 ## Target and donor
 
@@ -113,19 +160,20 @@ that writes; the short version:
 
 - Back up every partition first (`scripts/backup-partitions.sh`) and keep the copy offline.
 - Never write the bootloader chain, the device tree, `pds` or `cid`.
-- Leave `boot` and `system` alone. Experiments go to the recovery slot and to files on the media partition.
+- Leave `boot` and `system` alone. Builds go to the recovery slot and to files on the media partition.
 - Never run `adb reboot bootloader` or `fastboot reboot-bootloader` on this watch.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| [`docs/`](docs/) | ladder, hardware, architecture, safety rules; [installing a build and going back to the stock firmware](docs/install.md) |
-| [`rungs/`](rungs/) | one log per rung: plan, measurements, what worked and what did not |
-| [`scripts/`](scripts/) | backup, probing, donor download, tools for boot images, system images and binaries, writing and testing the recovery slot |
-| [`slot/`](slot/) | recipes for the images that go into the recovery slot |
-| [`apps/`](apps/) | programs for Android Wear that are built here: watch faces for a rectangular panel |
+| [`docs/`](docs/) | [installing a build and going back to the stock firmware](docs/install.md), ladder, hardware, architecture, safety rules |
 | [`kernel/`](kernel/) | build environment and patches for the kernels used by the rungs |
+| [`transplant/`](transplant/) | the recipes that turn a Moto 360 system image into one for this watch |
+| [`slot/`](slot/) | recipes for the boot images that go into the recovery slot |
+| [`apps/`](apps/) | programs for Android Wear that are built here: watch faces for a rectangular panel |
+| [`scripts/`](scripts/) | backup, probing, donor download, tools for boot images, system images and binaries, writing and testing the recovery slot |
+| [`rungs/`](rungs/) | the development log, one file per rung: plan, measurements, what worked and what did not |
 | [`donors.tsv`](donors.tsv) | every donor image with size and checksum |
 
 Firmware, vendor libraries, device dumps and source trees are never stored here. The scripts keep
