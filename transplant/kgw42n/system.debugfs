@@ -63,6 +63,12 @@ add transplant/kgw42n/soft.prop /default.prop 0644 0 0
 patch /lib/hw/bluetooth.default.so 0xd0dd5 4d6f746f20333630 4d4f544f41435456
 patch /lib/hw/bluetooth.default.so 0x10574b 4d6f746f20333630 4d4f544f41435456
 
+# UdpServer::read has one iovec but passes sizeof(iovec), 8, as msg_iovlen.
+# On the MOTOACTV kernel the extra stack entries can make verify_iovec return
+# EMSGSIZE before the UDP socket is read. Set msg_iovlen to 1, not bytes.
+# KGW42N at 0x537a is Thumb movs r3,#8, stored into msghdr.msg_iovlen.
+patch /bin/ClockworkProxy 0x537a 0823 0123
+
 # The hardware composer only reads vsync from a sysfs file the 2.6.32 display driver lacks.
 rm /lib/hw/hwcomposer.minnow.so
 
