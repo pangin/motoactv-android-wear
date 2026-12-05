@@ -45,7 +45,7 @@ inside each image, recorded once the image has been unpacked:
 | 3 | Offline OTA application. Platform additions of 4.4W.2 (GPS and offline music support for watches). |
 | 4 | ART and its ahead-of-time compiler on 243 MiB. SELinux enforcing for the whole system, and an `init` that is expected to accept a kernel without SELinux only in debug builds (the 4.4W `init` accepts it in the release build). The donor GPU libraries change with the platform. |
 | 5 | Maintenance build of 5.0. |
-| 6 | 5.1: Wi-Fi support on watches, always-on apps. |
+| 6 | 5.1: Wi-Fi support on watches, always-on apps. The watch's Wi-Fi is taken up here, by the owner's decision of 2026-12-05: the builds below have nothing above the driver that could use it (no supplicant, no network of that type, no settings page; rung 1's log, thirty-second attempt), so a driver alone would serve a root shell only. What the kernel side needs is in the same log, thirty-first attempt. |
 | 7 | The system partition of the donor becomes squashfs somewhere in the 5.1.1 builds (to be confirmed per image). |
 | 8 | 6.0: runtime permissions, Doze. The donor kernel's GPU driver build number changes (`MOT_BUILD` 3 → 4), so the kernel side has to follow. |
 

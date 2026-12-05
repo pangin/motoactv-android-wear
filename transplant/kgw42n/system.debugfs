@@ -72,6 +72,15 @@ rm /lib/hw/sensors.minnow.so
 rm /lib/hw/audio.primary.minnow.so
 rm /lib/hw/power.minnow.so
 
+# Google's Fitness (com.google.android.apps.fitness): a step count and a heart rate, for a step
+# counter (Android's sensor type 19) and a heart rate sensor. The sensor module this watch runs
+# with lists neither: accelerometer, compass, orientation, proximity, light. On the watch the
+# app's step listener fails at every start ("SensorManager: sensor or listener is null" after
+# "starting pedometer listener"), and its heart rate page ends in "Sensor timed out, please try
+# again." (twenty-eighth attempt, opened by hand). Taken out at the owner's wish.
+rm /app/ClockworkFitness.apk
+rm /app/ClockworkFitness.odex
+
 # Charging. On this watch neither the kernel nor the Moto 360's healthd programs the charger:
 # the stock firmware's battd does, and it also hands the battery driver the level, voltage and
 # temperature that Android reads (sixteenth attempt: without it the charge current is 0, the
