@@ -78,6 +78,14 @@ public validation log; report satellite counts/fix timing without coordinates.
   kernel. Stock and TI distribution scripts were parsed privately. The
   stock failure is localized to the first 252-byte bulk CODE_DOWNLOAD.
   [Build, test and firmware comparison](../kernel/fm-rx/README.md).
-- **Open** — Recovery of the original identity, two stations with matching
-  readback and signal, low-volume wired program audio, and coexistence
-  during successful reception still require a physical test.
+- **Successful muted retest** — A single Bluetooth adapter cycle restored
+  ASIC `1273/2` and the existing companion link (watch HTTPS 200 before
+  retuning). Rearming the IRQ mask per tune and reading the completion flags
+  yielded exact readback at 89.1, 90.3 and 91.9 MHz; each reported flags
+  `0001` and an IRQ. Raw RSSI samples were 22/23/23, 23/23/23 and 16/15/16
+  respectively; all stereo readings were zero. RX power-down, FM power-down,
+  channel unregister and module insertion all returned zero. No firmware
+  was downloaded and the test did not enable audio.
+- **Open** — The raw readings do not distinguish an on-air station from
+  the local noise floor. Verify reception and wired program audio before
+  accepting FM. Confirm Bluetooth/HTTPS after successful reception as well.

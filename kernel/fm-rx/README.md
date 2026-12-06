@@ -11,7 +11,12 @@ initialization. There is no firmware loader or transmitter interface.
 The WL1273 Linux driver continues RX startup when its optional patch is
 unavailable. It uses I²C. This test takes the RX power setting from that
 driver and the transport, identity and tune sequence from TI's channel 8
-driver. Their combination needs a positive on-watch RF measurement.
+driver. On the test watch it tuned three frequencies in ROM after a
+Bluetooth adapter cycle, using an IRQ mask set for each tune and polling
+the frequency-ready flags as a fallback. Readback and completion
+confirmed tuning, not over-the-air reception: the control channel's raw
+RSSI overlapped a candidate broadcast, and all stereo reads were zero.
+See [device validation](../../docs/validation.md#kgw42n-fm-follow-up-2026-12-06-kst).
 [WL1273 power sequence](https://github.com/torvalds/linux/blob/v3.2/drivers/media/radio/radio-wl1273.c),
 [TI transport](https://github.com/torvalds/linux/blob/v2.6.39/drivers/media/radio/wl128x/fmdrv_common.c),
 [TI preset tuning](https://github.com/torvalds/linux/blob/v2.6.39/drivers/media/radio/wl128x/fmdrv_rx.c).

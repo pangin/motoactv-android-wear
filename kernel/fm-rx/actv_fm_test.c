@@ -111,7 +111,9 @@ static int command(u8 op, u16 value, u16 *dest)
 static int sample(unsigned int khz)
 {
 	u16 index = (khz - 87500) / 50;
-	u16 flags, tuned, rssi, stereo;
+	u16 flags, seen = 0, tuned, rssi, stereo;
+	unsigned long deadline;
+	bool notified = false;
 	int i, err;
 
 	err = command(FREQUENCY, index, NULL);
@@ -121,21 +123,26 @@ static int sample(unsigned int khz)
 	if (err)
 		return err;
 	INIT_COMPLETION(interrupt);
+	err = command(IRQ_MASK, 3, NULL);
+	if (err)
+		return err;
 	err = command(TUNER_MODE, 1, NULL);
 	if (err)
 		return err;
-	if (!wait_for_completion_timeout(&interrupt, 5 * HZ))
-		return -ETIMEDOUT;
-	err = command(FLAGS, 0, &flags);
-	if (err)
-		return err;
+	deadline = jiffies + 5 * HZ;
+	do {
+		if (wait_for_completion_timeout(&interrupt, msecs_to_jiffies(200)))
+			notified = true;
+		err = command(FLAGS, 0, &flags);
+		if (err)
+			return err;
+		seen |= flags;
+	} while (!(seen & 3) && time_before(jiffies, deadline));
 	err = command(FREQUENCY, 0, &tuned);
 	if (err)
 		return err;
-	pr_info("actv_fm_test: requested_khz=%u tuned_khz=%u flags=%04x\n",
-		khz, 87500 + tuned * 50, flags);
-	if (index != tuned || !(flags & 1) || (flags & 2))
-		return -EIO;
+	pr_info("actv_fm_test: requested_khz=%u tuned_khz=%u flags=%04x irq=%d\n",
+		khz, 87500 + tuned * 50, seen, notified);
 	for (i = 0; i < 3; i++) {
 		msleep(150);
 		err = command(RSSI, 0, &rssi);
@@ -147,7 +154,9 @@ static int sample(unsigned int khz)
 		pr_info("actv_fm_test: khz=%u sample=%d rssi=%d stereo=%u\n",
 			khz, i + 1, (s16)rssi, stereo);
 	}
-	return 0;
+	if (!(seen & 3))
+		return -ETIMEDOUT;
+	return index == tuned && (seen & 1) && !(seen & 2) ? 0 : -EIO;
 }
 
 static int identify(bool *zero_id)
@@ -184,7 +193,6 @@ static int measure(void)
 	err = command(HILO, 2, NULL);
 	if (err)
 		return err;
-	err = command(IRQ_MASK, 3, NULL); /* frequency ready and band limit */
 	for (i = 0; !err && i < freq_count; i++)
 		err = sample(freq_khz[i]);
 	return err;
