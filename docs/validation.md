@@ -35,18 +35,16 @@ public validation log; report satellite counts/fix timing without coordinates.
   The temporary file was removed and the original file hash verified; the bond and the new
   launcher state were kept. No firmware was flashed. First-attempt pairing and cold-boot
   behavior with the complete image are still unverified, as are phone notifications.
-- A phone-generated test notification was visible as a new card on the watch over Wear 2.66.
-  Reopening the connection through the Wear menu restored both proxy listeners without removing
-  the bond. Automatic reconnection after a cold boot is still pending.
-- On the existing image, Android DNS failed without an override. The donor IFB source address
-  allowed a real TCP DNS response. Native UDP DNS still timed out even with the one-iovec fix
-  and a scoped transparent-proxy route. Do not mark general UDP as working.
-- The optional relay's native binary and start script were tested temporarily. A final run
-  returned two UDP DNS answers via the primary resolver and one via the secondary, resolved
-  through Android's normal resolver, and got HTTPS 200 from three sites without a hosts
-  override. An earlier attempt timed out; cold-boot and reconnect stability remain open.
-  After terminating the test supervisor and running the service cleanup path, no relay
-  socket, process or firewall rule remained. The recovery candidate was built, not flashed.
+- Before writing, the existing recovery partition and Wear system file were copied and their
+  hashes matched to the watch. The candidate write and the separate rollback system file were
+  verified. The stock boot/system partitions and Wear data were not changed.
+- Three distinct boots of the installed recovery candidate reached the regular watch face with
+  the existing data image and no ADB launch. Normal reboots returned to stock between the runs.
+  The DNS service started and Wear 2.66 reconnected automatically each time, without deleting the
+  phone pairing. A test notification posted on the phone after the first boot appeared on the watch.
+- On each boot, both donor resolvers answered a DNS packet, Android resolved a hostname, and
+  two HTTPS sites returned HTTP 200 with no hosts override. Stock-style IFB addressing and the
+  DNS-only TCP relay were used. This does not verify arbitrary UDP or Wi-Fi.
 - USB power and a full battery reported correctly; this does not verify charging from below
   full, battery-only operation, or suspend. The sensor service lists accelerometer and ambient
   light; verify physical output and reconcile donor feature declarations separately.
