@@ -123,9 +123,19 @@ public validation log; report satellite counts/fix timing without coordinates.
   samples had raw RSSI 15–19 and stereo status zero. No convincing
   distinction between nominal broadcast and comparison frequencies was
   observed. The existing Bluetooth Classic session and HTTPS 200 stayed
-  intact. This does not distinguish antenna/RF limitations from missing
-  receiver initialization; a stock receiver baseline with the same
-  headset and location is the next useful comparison.
+  intact. Those measurements alone do not distinguish a reception
+  limitation from missing receiver initialization.
+- **Stock control, same watch/headset/location** — The operator confirmed
+  audible 89.10 MHz program audio on stock after unplugging and reinserting
+  the headset; the dial also began responding after reinsertion. Stock
+  autodetect counts were not used: the seek log showed successive 100 kHz
+  hits with a custom threshold of zero. The positive result is the
+  operator's listening observation, not an inference from a scan count.
+  The same hardware can receive the reference station. KGW42N booted
+  again without reflash, detected the connected jack (h2w = 2), recovered
+  the existing Wear bond, and returned HTTPS 200. This prioritizes the
+  port's FM receiver/antenna initialization and jack-event handling;
+  jack presence alone is not evidence that the FM receiver is ready.
 - **Open** — The raw readings do not distinguish an on-air station from
   the local noise floor. Verify reception and wired program audio before
   accepting FM. Confirm Bluetooth/HTTPS after successful reception as well.
