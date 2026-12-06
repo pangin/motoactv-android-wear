@@ -136,6 +136,15 @@ public validation log; report satellite counts/fix timing without coordinates.
   the existing Wear bond, and returned HTTPS 200. This prioritizes the
   port's FM receiver/antenna initialization and jack-event handling;
   jack presence alone is not evidence that the FM receiver is ready.
+- **Wear jack reinsert** — After physical reinsertion, KGW42N still
+  reported `h2w=2` (headphones without mic), but its AudioPolicy output mask
+  remained `0x02` (speaker only). The installed primary profile declares
+  only speaker output and the primary HAL is the generic default binary,
+  with no ALSA/PCM interface. A board-specific media HAL and matching
+  headphone/headset policy are required for standard Android audio; adding
+  an output name alone is not sufficient. This finding is distinct from
+  the FM analog mixer test, which bypassed Android media routing and
+  still did not produce recognizable broadcast audio.
 - **Open** — The raw readings do not distinguish an on-air station from
   the local noise floor. Verify reception and wired program audio before
   accepting FM. Confirm Bluetooth/HTTPS after successful reception as well.
