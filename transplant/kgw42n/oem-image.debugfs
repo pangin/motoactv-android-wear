@@ -1,0 +1,2 @@
+# Add the OEM image provider to a checked KGW42N baseline copy, not to donor directly.
+add private/work/kgw42n-oem-image/OemImage.apk /priv-app/OemImage.apk 0644 0 0
