@@ -7,7 +7,8 @@ stamp=/data/system/actv-no-omni-v1
 for name in DataReceiver HealthActivity HeartRateActivity HeartRateActivityVoice \
     MainActivity NotificationAlarmReceiver NotificationAlarmService PowerupReceiver \
     SensorListenerService UploaderService UserProfileService; do
-    result=$(/system/bin/pm disable --user 0 "com.motorola.targetnotif/com.motorola.omni.$name") || exit 1
+    # Android 4.4's pm reports a successful component change on stderr.
+    result=$(/system/bin/pm disable --user 0 "com.motorola.targetnotif/com.motorola.omni.$name" 2>&1) || exit 1
     case "$result" in
         *'new state: disabled') ;;
         *) exit 1 ;;
