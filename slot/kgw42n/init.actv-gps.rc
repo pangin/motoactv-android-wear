@@ -1,0 +1,31 @@
+# Include only in the isolated KGW42N GPS candidate. No Bluetooth transport changes.
+on post-fs-data
+    mkdir /data/location 0771 radio radio
+    mkdir /data/gki 0770 radio radio
+    mkdir /tmp/commdrv 0770 radio radio
+    chown radio radio /dev/ttyS0
+    chmod 0640 /dev/ttyS0
+    chown root radio /dev/gps_reset
+    chown root radio /dev/gps_standby
+    chown root radio /dev/gps_interrupt
+    chmod 0660 /dev/gps_reset
+    chmod 0660 /dev/gps_standby
+    chmod 0660 /dev/gps_interrupt
+    chown radio system /sys/devices/platform/omap-uart.1/uart0_sleep_timeout
+    start gkisystem
+    start locDrv
+
+service gkisystem /system/bin/gkisystem
+    class main
+    disabled
+    oneshot
+    socket location_shim stream 0660 radio system
+    socket gpshal_socket stream 0660 radio system
+    group radio system
+
+service locDrv /system/bin/gps_driver
+    class main
+    user radio
+    group radio inet
+    disabled
+    oneshot

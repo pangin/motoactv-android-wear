@@ -1,0 +1,12 @@
+# Experimental KGW42N GPS overlay; keep separate from the release recipe.
+# Apply to the lean system image using the owner's stock system backup.
+stock /bin/gkisystem /bin/gkisystem 0755 0 2000
+stock /bin/gps_driver /bin/gps_driver 0755 0 2000
+stock /bin/SiRFDrv /bin/SiRFDrv 0755 0 2000
+stock /lib/libgki.so /lib/libgki.so 0644 0 0
+stock /lib/libmotodbgutils.so /lib/libmotodbgutils.so 0644 0 0
+stock /lib/hw/gps.G2.so /lib/hw/gps.mapphone_umts.so 0644 0 0
+stock /etc/location.cfg /etc/location.cfg 0644 0 0
+mkdir /etc/location
+stock /etc/location/gsd4e.pd2 /etc/location/gsd4e.pd2 0644 0 0
+# Do not advertise android.hardware.location.gps until a standalone fix passes.
