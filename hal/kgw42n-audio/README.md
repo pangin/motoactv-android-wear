@@ -66,3 +66,15 @@ closed before/after. No live system file was replaced. The staged
 candidate passed read-only e2fsck; an all-regular-files comparison found
 only the new board HAL and the replaced policy file. Standard Android
 playback with the new image has not been tested yet.
+
+### First candidate boot
+
+The installed base system was read back and SHA-256 matched before the
+candidate was staged. Its original image was retained on both the watch
+and PC; no recovery partition or Wear data image was replaced. The
+candidate booted to Home and exposed the headphone device in AudioPolicy
+(available mask `0x0a`, active media mask `0x08`). An Android AudioTrack
+test opened PCM 0; the kernel hardware pointer advanced at approximately
+44.1 kHz. PCM 0 returned to closed after playback and PCM 5 stayed closed.
+The existing phone bond reconnected after a delayed retry, and HTTPS
+returned 200. Listening and unplug/reinsert acceptance are still pending.
