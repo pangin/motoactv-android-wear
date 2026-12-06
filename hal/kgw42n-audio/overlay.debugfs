@@ -1,0 +1,5 @@
+# Apply only to a copy of an already validated KGW42N Wear system image.
+# The generic fallback binary is left intact.
+rm /etc/audio_policy.conf
+add hal/kgw42n-audio/audio_policy.conf /etc/audio_policy.conf 0644 0 0
+add private/work/kgw42n-audio-abi/audio.primary.mapphone_umts.so /lib/hw/audio.primary.mapphone_umts.so 0644 0 0
