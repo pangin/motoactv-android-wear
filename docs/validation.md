@@ -102,6 +102,18 @@ public validation log; report satellite counts/fix timing without coordinates.
   matched after cleanup, the module was removed, and the same Wear
   Bluetooth Classic session and HTTPS 200 were verified afterward.
   This confirms command acceptance and routing setup, not audible audio.
+- **No audible output at the first test level** — The listener reported
+  silence at both presets. A muted diagnostic confirmed codec power bits
+  for both ADCs and the headphone stage. With all playback targets off,
+  a separate XSP capture of LineIn (not the FM PCM or a microphone)
+  showed steady per-channel RMS of roughly 262–275 counts on a 16-bit
+  scale while tuner analog output was enabled versus less than 1 count
+  when disabled, excluding settling transients. The channels were nearly
+  identical and no stereo flag was reported. This proves a signal at
+  the codec input, not a demodulated broadcast. Its measured level plus
+  the first test's attenuation also explains why audibility is not a
+  useful pass/fail signal at that particular gain. The original mixer,
+  the same Bluetooth Classic session, and HTTPS 200 were verified again.
 - **Open** — The raw readings do not distinguish an on-air station from
   the local noise floor. Verify reception and wired program audio before
   accepting FM. Confirm Bluetooth/HTTPS after successful reception as well.
