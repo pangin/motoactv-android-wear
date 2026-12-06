@@ -1,0 +1,81 @@
+# KNX01S graphics/board userspace preflight. Input: direct-OTA reconstructed minnow system.
+# This is not a boot bundle. ClockworkSetup remains unmodified; see docs/knx01s-port-preflight.md.
+# Patches are re-established on the KNX01S donor and fail on an unexpected input byte.
+patch /lib/libsurfaceflinger.so 0x1d26a 0321 0221
+patch /lib/libEGL.so 0xe75e 43f22102 43f22e02
+patch /lib/libEGL.so 0xe76c 0499002926dc ddf810a028e0
+patch /lib/hw/bluetooth.default.so 0xd11a3 4d6f746f20333630 4d4f544f41435456
+patch /lib/hw/bluetooth.default.so 0x10577b 4d6f746f20333630 4d4f544f41435456
+# The KNX01S recvmsg path uses r0, not r3, to initialize msg_iovlen.
+patch /bin/ClockworkProxy 0x530e 0820 0120
+# Offset relative to resources.arsc: both Theme.Micro outsets and config_windowIsRound.
+zpatch /framework/framework-res.apk resources.arsc 0x4f2b78 001e0000 00000000 0x4f2c24 001e0000 00000000 0x719110 ffffffff 00000000
+zpatch /priv-app/MotoManagerPrebuilt.apk res/layout/main.xml 0x14b 0500400100 10ffffffff 0x15f 0500400100 10ffffffff
+
+# Exclude MMC partition tools and peripherals that are specific to the donor watch.
+rm /bin/setup_fs
+rm /bin/mbm_spy
+rm /lib/hw/hwcomposer.minnow.so
+rm /lib/hw/sensors.minnow.so
+rm /lib/hw/audio.primary.minnow.so
+rm /lib/hw/power.minnow.so
+rm /app/ClockworkFitness.apk
+rm /app/ClockworkFitness.odex
+rm /etc/firmware/m4sensorhub-p0_minnow.bin
+rm /etc/firmware/m4sensorhub-p1_casper.bin
+rm /etc/firmware/m4sensorhub-p2_5_minnow.bin
+rm /bin/m4setup
+rm /etc/firmware/VRGain.bin
+rm /etc/firmware/aonvr1.bin
+rm /etc/firmware/aonvr2.bin
+rm /etc/firmware/vr_am.bin
+rm /etc/firmware/vr_lm.bin
+rm /etc/firmware/vr_version.txt
+rm /bin/adspd
+rm /etc/firmware/TIInit_11.8.32.bts
+rm /etc/firmware/wl1851.bin
+rm /etc/firmware/wl1851_LE.bin
+rm /etc/firmware/ti-connectivity/wl18xx-fw-2.bin
+rm /etc/firmware/ti-connectivity/wl18xx-conf.bin
+rm /etc/firmware/ti-connectivity/wl1271-nvs.bin
+rmdir /etc/firmware/ti-connectivity
+
+# Retain the donor backlight module, platform A2DP path and default audio modules.
+# Stock MOTOACTV charging, MSP430 boot firmware and sensors (no GPS or ANT+ enabled).
+stock /bin/battd /bin/battd 0755 0 2000
+stock /bin/msp430 /bin/msp430 0755 0 2000
+mkdir /etc/mspfirmware
+stock /etc/mspfirmware/mspfirmware.bin /etc/mspfirmware/mspfirmware.bin 0644 0 0
+stock /etc/mspfirmware/version.txt /etc/mspfirmware/version.txt 0644 0 0
+stock /lib/hw/sensors.G2.so /lib/hw/sensors.mapphone_umts.so 0644 0 0
+
+# Replace the donor SGX userspace with the matched Defy 1.10@956079 libraries (see W.1 SGX).
+rm /lib/egl/libEGL_POWERVR_SGX530_125.so
+rm /lib/egl/libGLESv1_CM_POWERVR_SGX530_125.so
+rm /lib/egl/libGLESv2_POWERVR_SGX530_125.so
+rm /lib/hw/gralloc.omap3.so
+rm /lib/libIMGegl.so
+rm /lib/libPVRScopeServices.so
+rm /lib/libglslcompiler.so
+rm /lib/libpvr2d.so
+rm /lib/libpvrANDROID_WSEGL.so
+rm /lib/libsrv_init.so
+rm /lib/libsrv_um.so
+rm /lib/libusc.so
+rm /bin/pvrsrvctl_SGX530_125
+vendor libEGL_POWERVR_SGX530_125.so /lib/egl/libEGL_POWERVR_SGX530_125.so 0644 0 0
+vendor libGLESv1_CM_POWERVR_SGX530_125.so /lib/egl/libGLESv1_CM_POWERVR_SGX530_125.so 0644 0 0
+vendor libGLESv2_POWERVR_SGX530_125.so /lib/egl/libGLESv2_POWERVR_SGX530_125.so 0644 0 0
+vendor gralloc.omap3.so /lib/hw/gralloc.omap3.so 0644 0 0
+vendor libIMGegl.so /lib/libIMGegl.so 0644 0 0
+vendor libPVRScopeServices.so /lib/libPVRScopeServices.so 0644 0 0
+vendor libglslcompiler.so /lib/libglslcompiler.so 0644 0 0
+vendor libpvr2d.so /lib/libpvr2d.so 0644 0 0
+vendor libpvrANDROID_WSEGL.so /lib/libpvrANDROID_WSEGL.so 0644 0 0
+vendor libsrv_init.so /lib/libsrv_init.so 0644 0 0
+vendor libsrv_um.so /lib/libsrv_um.so 0644 0 0
+vendor libusc.so /lib/libusc.so 0644 0 0
+vendor pvrsrvinit /bin/pvrsrvinit 0755 0 2000
+
+# Native rectangular faces already built by the repository.
+add private/bin/faces.apk /app/ActvFaces.apk 0644 0 0
