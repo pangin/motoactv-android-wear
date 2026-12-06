@@ -58,3 +58,26 @@ public validation log; report satellite counts/fix timing without coordinates.
   alone does not establish tuning or FM reception. Keep control and audio tests separate.
 - GPS fix, audible FM, wired audio, Wi-Fi, ANT+, physical input regression and the reboot
   sequence are not yet accepted on this candidate.
+
+### KGW42N FM follow-up, 2026-12-06 KST
+
+- **On watch** — The retained log records ASIC `1273/2` before the earlier
+  firmware experiment. In the same boot after its failure, a fresh identity
+  probe returned `0000/0`. Cycling receiver power with audio disabled returned
+  the same values. RX power-down, FM power-down and channel unregister each
+  returned zero. The identity gate stopped before tuning. The final module
+  built against the running #12 configuration also rejected an out-of-band
+  frequency before registration. No test module remained loaded.
+- **Coexistence and wired inventory** — The phone's active Wear Bluetooth
+  Classic session kept its original start time and its byte counts advanced.
+  The watch's HTTPS probe returned 200 before and after the tests. The headset
+  switch read 1, PCM 5 playback and capture were closed, and read-only mixer
+  inspection showed Audio Target = Headphone. The development root entry
+  point's before/after hashes matched.
+- **Offline** — The external ARM module builds against the prepared KGW42N
+  kernel. Stock and TI distribution scripts were parsed privately. The
+  stock failure is localized to the first 252-byte bulk CODE_DOWNLOAD.
+  [Build, test and firmware comparison](../kernel/fm-rx/README.md).
+- **Open** — Recovery of the original identity, two stations with matching
+  readback and signal, low-volume wired program audio, and coexistence
+  during successful reception still require a physical test.
