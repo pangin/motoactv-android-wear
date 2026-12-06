@@ -35,9 +35,18 @@ public validation log; report satellite counts/fix timing without coordinates.
   The temporary file was removed and the original file hash verified; the bond and the new
   launcher state were kept. No firmware was flashed. First-attempt pairing and cold-boot
   behavior with the complete image are still unverified, as are phone notifications.
-- IFB restored the stock-style proxy source address; temporary DNS override let the watch pass
-  Google check-in twice. Repeated UDP DNS still failed. The IFB-integrated kernel was built,
-  but this firmware image has not been written or booted.
+- A phone-generated test notification was visible as a new card on the watch over Wear 2.66.
+  Reopening the connection through the Wear menu restored both proxy listeners without removing
+  the bond. Automatic reconnection after a cold boot is still pending.
+- On the existing image, Android DNS failed without an override. The donor IFB source address
+  allowed a real TCP DNS response. Native UDP DNS still timed out even with the one-iovec fix
+  and a scoped transparent-proxy route. Do not mark general UDP as working.
+- The optional relay's native binary and start script were tested temporarily. A final run
+  returned two UDP DNS answers via the primary resolver and one via the secondary, resolved
+  through Android's normal resolver, and got HTTPS 200 from three sites without a hosts
+  override. An earlier attempt timed out; cold-boot and reconnect stability remain open.
+  After terminating the test supervisor and running the service cleanup path, no relay
+  socket, process or firewall rule remained. The recovery candidate was built, not flashed.
 - USB power and a full battery reported correctly; this does not verify charging from below
   full, battery-only operation, or suspend. The sensor service lists accelerometer and ambient
   light; verify physical output and reconcile donor feature declarations separately.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build.sh — boot image for KGW42N in the recovery slot (rung 1, step 1b).
 #
-#   slot/kgw42n/build.sh <header image> <donor boot.img> <zImage> <slotguard> <output image> [<bt script>]
+#   slot/kgw42n/build.sh <header image> <donor boot.img> <zImage> <slotguard> <output image> [<bt script> [<DNS relay>]]
 #
 #   <header image>    an image known to boot from the slot (cwm-adb): header and command line
 #   <donor boot.img>  boot.img of the KGW42N factory image: its ramdisk
@@ -12,6 +12,7 @@
 #                     ramdisk as /firmware/image/$BT_FW_NAME, where ueventd finds it for the
 #                     kernel's shared transport driver (patch 0005). Motorola's file: never
 #                     stored in this repository.
+#   <DNS relay>      optional: slot/dnsrelay/build.sh output; needs CONFIG_IFB=y.
 #
 # From the donor ramdisk:
 #   - the Moto 360 board files go (fstab, init.minnow*.rc, touch firmware, ueventd.minnow.rc);
@@ -30,8 +31,8 @@
 
 . "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/common.sh"
 
-[ $# -eq 5 ] || [ $# -eq 6 ] || { sed -n '2,29p' "${BASH_SOURCE[0]}"; exit 1; }
-HDR="$1"; DONOR="$2"; KERNEL="$3"; GUARD="$4"; OUT="$5"; BTS="${6:-}"
+[ $# -ge 5 ] && [ $# -le 7 ] || { sed -n '2,29p' "${BASH_SOURCE[0]}"; exit 1; }
+HDR="$1"; DONOR="$2"; KERNEL="$3"; GUARD="$4"; OUT="$5"; BTS="${6:-}"; DNS="${7:-}"
 HERE="$ACTV_ROOT/slot/kgw42n"
 BOOTIMG="$ACTV_ROOT/scripts/bootimg.py"
 PY="${PYTHON:-python3}"; command -v "$PY" >/dev/null 2>&1 || PY=python
@@ -77,6 +78,17 @@ args+=(--put "init.rc=$(hostpath "$TMP/init.rc")"
        --mode init.mapphone_umts.rc=750 --mode sbin/slotguard=750)
 for f in $INPUT_FILES; do args+=(--put "$f=$(hostpath "$HERE/$f")"); done
 [ -z "$BTS" ] || args+=(--put "firmware/image/$BT_FW_NAME=$(hostpath "$BTS")")
+
+if [ -n "$DNS" ]; then
+  [ "$(head -c 4 "$DNS" | od -An -c | tr -d ' ')" = '177ELF' ] || die "$DNS is not an ELF executable"
+  grep -q $'\r' "$ACTV_ROOT/slot/dnsrelay/init.actv-wear-dns.rc" && die "DNS init file has CRLF"
+  grep -q $'\r' "$ACTV_ROOT/slot/dnsrelay/wear-dns-start.sh" && die "DNS startup script has CRLF"
+  printf '\nimport /init.actv-wear-dns.rc\n' >> "$TMP/init.rc"
+  args+=(--put "init.actv-wear-dns.rc=$(hostpath "$ACTV_ROOT/slot/dnsrelay/init.actv-wear-dns.rc")"
+         --put "sbin/wear-dns-start.sh=$(hostpath "$ACTV_ROOT/slot/dnsrelay/wear-dns-start.sh")"
+         --put "sbin/wear-dns=$(hostpath "$DNS")"
+         --mode init.actv-wear-dns.rc=644 --mode sbin/wear-dns-start.sh=750 --mode sbin/wear-dns=750)
+fi
 
 "$PY" "$BOOTIMG" "${args[@]}" || die "building the image failed"
 ok "built $OUT"
