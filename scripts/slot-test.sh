@@ -222,6 +222,10 @@ if [ "$(running)" = stock ]; then
 fi
 BOOT="$(boot_id)"
 ok "$(el) the slot answers over adb ($(ash getprop ro.product.device), $(ash id | cut -d' ' -f1))"
+# Runtime images leave the bounded raw input loggers off. Enable only for this test boot.
+if [ "$(ash getprop ro.build.id)" = KGW42N ]; then
+  ash 'setprop debug.actv.inputlog 1' >/dev/null 2>&1
+fi
 # ACTV_ON_SLOT, once, now; its output goes to on-slot.txt.
 if [ -n "${ACTV_ON_SLOT:-}" ]; then
   ash "$ACTV_ON_SLOT" > "$OUT/on-slot.txt" 2>&1 &
@@ -297,8 +301,8 @@ else
   # them (device type, configuration file, the touch screen's raw axes).
   ash 'getevent -lp'  > "$OUT/input-devices.txt" 2>&1
   ash 'dumpsys input' > "$OUT/input.txt" 2>&1
-  # Everything the touch screen reported during the run, recorded by the image (kgw42n's board
-  # file). getevent buffers its output: the last few kB can be missing.
+  # The bounded touch log from kgw42n's board file. getevent buffers its output: the last
+  # few kB can be missing.
   adb_ pull /tmp/touch.txt "$(hostpath "$OUT/touch.txt")" </dev/null >/dev/null 2>&1
   # The buttons' events as the kernel reported them, recorded by the image as well, unbuffered.
   for b in cpcap-key sholes-keypad hs-key; do

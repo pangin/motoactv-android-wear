@@ -97,6 +97,12 @@ rm /lib/hw/power.minnow.so
 rm /app/ClockworkFitness.apk
 rm /app/ClockworkFitness.odex
 
+# Match the running sensor HAL, not the Moto 360 donor's capability list. A future
+# software step counter can add its declaration back after a functional test.
+rm /etc/permissions/android.hardware.sensor.heartrate.xml
+rm /etc/permissions/android.hardware.sensor.gyroscope.xml
+rm /etc/permissions/android.hardware.sensor.stepcounter.xml
+
 # Firmware and programs for Moto 360 hardware this watch does not have, taken out by the
 # owner's rule (../README.md). Nothing in the port opens them: the slot's init starts neither
 # program, and the kernel here asks for one firmware file only, the Bluetooth chip's own script,
