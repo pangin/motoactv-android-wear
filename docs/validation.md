@@ -58,3 +58,22 @@ public validation log; report satellite counts/fix timing without coordinates.
   alone does not establish tuning or FM reception. Keep control and audio tests separate.
 - GPS fix, audible FM, wired audio, Wi-Fi, ANT+, physical input regression and the reboot
   sequence are not yet accepted on this candidate.
+
+### Photo-free baseline and lean follow-up
+
+- With the existing Wear 2.66 bond/data, two timed KGW42N entries reached the normal watch
+  face without an injected Home or Back event. The captures show it by about 63 and 67 seconds
+  after the recovery reboot request. The phone logged a working peer sync loop about 160 and
+  90 seconds after the same starting point, respectively. The phone retried with backoff;
+  do not use the first reported peer as proof when it still refers to the pre-reboot session.
+  `setup_wizard_has_run=1` on both boots confirms the retained setup state, not fresh pairing.
+- One earlier slow sample measured 117.4 MiB of shared memory, 45.1% I/O wait and 67 major page
+  faults in 2.4 seconds. A later stable post-reboot sample measured 1.6 MiB shared memory and
+  no I/O wait or major faults in 3.3 seconds. This does not prove what consumed the memory.
+  The always-on input loggers are nevertheless an unbounded tmpfs writer and should be off
+  outside hardware tests; a test can opt in to bounded logs.
+- The lean candidate removes the donor heart-rate, gyroscope and hardware step-counter
+  declarations. Google Fitness was already absent. Boot-time setup disables only the 11
+  donor MotoManager health components; the signed app, watch faces, charging UI and phone
+  integration remain. The actual app/menu change, existing-bond reconnect and unassisted
+  fresh pairing still need to pass on the lean candidate before merge or moving to W.2.
