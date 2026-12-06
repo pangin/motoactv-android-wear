@@ -79,6 +79,23 @@ and confirm program audio changes with the tuned station. The board driver
 connects the FM I²S master to the CS42L73 ASP slave. The headphone DAPM route
 uses HPOUTA/HPOUTB. This silent test does not open PCM 5.
 
+## Analog headset diagnostic
+
+Do not use tinyplay or tinycap against FM PCM device 5. A zero-sample
+playback probe was followed by loss of the watch's USB and Wear link.
+The fault log was not retained. The board's FM CPU DAI has no OMAP DMA
+endpoint, and this kernel's platform START trigger dereferences DMA
+data without a null check. The advertised ALSA node is not evidence
+that an ordinary PCM stream can be run safely.
+
+Stock `openFM` selects the codec's analog LineIn and mixes the input
+path into the headphone DAC. It does not start an ordinary PCM stream.
+An isolated test used that route at low gain and enabled only the
+TI receiver's analog output. Keep the jack present and keep the speaker
+paths unchanged; always mute and restore the mixer after the test.
+Do not mark RF or audio as passing based only on the chip's ACK:
+[audible acceptance is tracked separately](../../docs/validation.md#kgw42n-fm-follow-up-2026-12-06-kst).
+
 ## The failed stock conversion
 
 Inspect local stock or TI distribution files offline:

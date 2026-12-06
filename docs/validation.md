@@ -94,6 +94,14 @@ public validation log; report satellite counts/fix timing without coordinates.
   sides of the test. ASIC, readback, IRQ and cleanup passed again; FM PCM
   stayed closed and no module remained loaded. This verifies coexistence
   for the short muted test, not long-running stability or audible reception.
+- **Analog headset retest** — The FM PCM playback attempt coincided with
+  loss of USB/Wear; no crash log survived. After recovery into the same
+  Wear image, the analog-only diagnostic left PCM closed and the tuner
+  accepted 89.1 and 91.9 MHz for 12 seconds each. Both analog-off commands,
+  receiver shutdown and ST unregister returned zero. Mixer snapshots
+  matched after cleanup, the module was removed, and the same Wear
+  Bluetooth Classic session and HTTPS 200 were verified afterward.
+  This confirms command acceptance and routing setup, not audible audio.
 - **Open** — The raw readings do not distinguish an on-air station from
   the local noise floor. Verify reception and wired program audio before
   accepting FM. Confirm Bluetooth/HTTPS after successful reception as well.
