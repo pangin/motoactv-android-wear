@@ -86,6 +86,14 @@ public validation log; report satellite counts/fix timing without coordinates.
   respectively; all stereo readings were zero. RX power-down, FM power-down,
   channel unregister and module insertion all returned zero. No firmware
   was downloaded and the test did not enable audio.
+- **Cold-boot retest** — After a stuck Bluetooth disable request, the watch
+  was rebooted into the existing KGW42N recovery slot with no flash changes.
+  The existing Wear OS 2.66 bond reconnected at approximately 105 seconds,
+  and HTTPS returned 200 before and after the same three muted tunes.
+  The phone reported the same Bluetooth Classic session start time on both
+  sides of the test. ASIC, readback, IRQ and cleanup passed again; FM PCM
+  stayed closed and no module remained loaded. This verifies coexistence
+  for the short muted test, not long-running stability or audible reception.
 - **Open** — The raw readings do not distinguish an on-air station from
   the local noise floor. Verify reception and wired program audio before
   accepting FM. Confirm Bluetooth/HTTPS after successful reception as well.
