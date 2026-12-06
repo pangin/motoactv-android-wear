@@ -114,6 +114,18 @@ public validation log; report satellite counts/fix timing without coordinates.
   the first test's attenuation also explains why audibility is not a
   useful pass/fail signal at that particular gain. The original mixer,
   the same Bluetooth Classic session, and HTTPS 200 were verified again.
+- **Reduced-attenuation retest and RF sweep** — With headphone
+  analog gain held fixed and 18 dB less input-mixer attenuation, both
+  timed analog windows completed and restored the mixer, but the listener
+  again reported silence. A subsequent muted 16-point sweep spanning
+  87.50–107.95 MHz included published Seoul channels and comparison
+  frequencies. All 16 readbacks and tune IRQs passed; all 48 status
+  samples had raw RSSI 15–19 and stereo status zero. No convincing
+  distinction between nominal broadcast and comparison frequencies was
+  observed. The existing Bluetooth Classic session and HTTPS 200 stayed
+  intact. This does not distinguish antenna/RF limitations from missing
+  receiver initialization; a stock receiver baseline with the same
+  headset and location is the next useful comparison.
 - **Open** — The raw readings do not distinguish an on-air station from
   the local noise floor. Verify reception and wired program audio before
   accepting FM. Confirm Bluetooth/HTTPS after successful reception as well.
