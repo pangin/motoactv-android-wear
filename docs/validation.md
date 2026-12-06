@@ -75,5 +75,14 @@ public validation log; report satellite counts/fix timing without coordinates.
 - The lean candidate removes the donor heart-rate, gyroscope and hardware step-counter
   declarations. Google Fitness was already absent. Boot-time setup disables only the 11
   donor MotoManager health components; the signed app, watch faces, charging UI and phone
-  integration remain. The actual app/menu change, existing-bond reconnect and unassisted
-  fresh pairing still need to pass on the lean candidate before merge or moving to W.2.
+  integration remain.
+- Lean candidate, real watch: the first boot reached Home and stopped advertising all three
+  sensors, but only one health component was disabled: KitKat's `pm` prints successful status
+  on stderr. With that captured, the next boot reached Home without forcing it, the watch
+  face rendered, and PackageManager listed all 11 intended components disabled. Both raw
+  input loggers stayed off; `/tmp` was empty before setting the per-boot stay marker.
+  The original Bluetooth peer was connected by the 172-second uptime sample, without removing
+  the existing bond. A normal HTTPS request from the watch returned HTTP 200 by the
+  185-second uptime sample, with roughly 1.1 MiB shared RAM and no allocated space in `/tmp`.
+  This is not a fresh-pairing pass or proof that the earlier slowdown is fixed; long-running
+  stability and review remain open.
