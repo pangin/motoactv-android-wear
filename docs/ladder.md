@@ -12,7 +12,7 @@ File names, sizes and checksums are in [`../donors.tsv`](../donors.tsv);
 |---|---|---|---|---|---|
 | 1 | `KGW42N` | 4.4W.1 | 20 | Dalvik | factory image |
 | 2 | `KGW42R` | 4.4W.1 | 20 | Dalvik | factory image |
-| 3 | `KNX01S` | 4.4W.2 | 20 | Dalvik | `KGW42R` + incremental OTA |
+| 3 | `KNX01S` | 4.4W.2 | 20 | Dalvik | Direct incremental OTA from pristine `KGW42N` ([offline reconstruction](knx01s-offline.md)) |
 | 4 | `LWX48T` | 5.0.1 | 21 | ART | `KNX01S` + incremental OTA |
 | 5 | `LWX49L` | 5.0.2 | 21 | ART | factory image |
 | 6 | `LDZ22O` | 5.1.1 | 22 | ART | factory image |
