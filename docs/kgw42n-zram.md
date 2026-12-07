@@ -152,3 +152,24 @@ The watch returned to stock 2.3.4, and the full recovery-slot readback
 matched the pre-test MD5. Removal of the temporary checker before the timeout
 could not be verified. On the next Wear boot, remove only actv.updates if
 present; do not clear the companion app data or pairing settings.
+
+
+### Experimental Moto 360 2x capacity profile
+
+The reference Moto 360 has 512 MiB of RAM. On this MOTOACTV running KGW42N,
+measured MemTotal is 248,824 KiB. The experiment targets 1,048,576 KiB of
+nominal MemTotal plus usable swap. Pass --profile moto360-2x to the packer
+with the newly built helper and a fresh output directory. The enabled
+image then sets actv_zram=2 and configures 818,954,240 bytes of zram.
+Allowing for the 8 KiB that the existing swap layout does not expose
+as usable, expected swap is 799,752 KiB, about 781 MiB. The existing
+32 MiB and no-swap controls remain available; normal builds stay off.
+
+This is a logical capacity, not 1 GiB of physical RAM. Compressed pages
+and metadata occupy the same RAM as Android. The old driver warns when the
+nominal device exceeds twice local RAM and provides no physical zram
+memory-limit interface. Do not fill the device synthetically or make
+this the release default on capacity alone. For a bounded existing-bond
+sync trial with recovery armed, record actual SwapTotal and zram RAM use,
+major faults, I/O wait, UI responsiveness and temperature. This profile
+has not been tested on hardware.

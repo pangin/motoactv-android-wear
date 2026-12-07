@@ -11,7 +11,9 @@ import sys
 parser = argparse.ArgumentParser(description=__doc__)
 for name in ('base', 'kernel', 'helper', 'out'):
     parser.add_argument(name, type=Path)
+parser.add_argument("--profile", choices=("32m", "moto360-2x"), default="32m")
 args = parser.parse_args()
+flag = "actv_zram=2" if args.profile == "moto360-2x" else "actv_zram=1"
 repo = Path(__file__).resolve().parents[1]
 base, kernel, helper, out = args.base, args.kernel, args.helper, args.out
 boot = repo / "scripts" / "bootimg.py"
@@ -27,10 +29,12 @@ image = m.read_image(str(base))
 entries, _ = m.ramdisk_archive(image)
 init = next(e["data"] for e in entries if e["name"] == "init.rc")
 require("actv_clear_fota" in image["header"]["cmdline"].split(), "Candidate validation failed")
-require("actv_zram=1" not in image["header"]["cmdline"].split(), "Candidate validation failed")
+require(not any(arg.startswith("actv_zram=") for arg in image["header"]["cmdline"].split()), "Candidate validation failed")
 require(b"actv-zram" not in init, "Candidate validation failed")
 require(any(e["name"] == "sbin/slotguard" for e in entries), "Candidate validation failed")
 buf = helper.read_bytes()
+if args.profile == "moto360-2x":
+    require(b"818954240\x00" in buf, "Rebuild the helper with Moto 360 2x support")
 require(buf[:6] == b"\x7fELF\x01\x01", "Candidate validation failed")
 require(struct.unpack_from("<HH", buf, 16) == (2, 40), "Expected an ARM executable")
 phoff, = struct.unpack_from("<I", buf, 28)
@@ -58,7 +62,7 @@ for mode in ("off", "on"):
     dst = out / ("recovery-zram-" + mode + ".img")
     if dst.exists():
         raise SystemExit(f"Refusing to overwrite {dst}")
-    opts = ["--cmdline-append", "actv_zram=1"] if mode == "on" else []
+    opts = ["--cmdline-append", flag] if mode == "on" else []
     subprocess.run([sys.executable, str(boot), "edit", str(base), str(dst),
                     "--kernel", str(kernel), "--put", "init.rc=" + str(rc),
                     "--put", "sbin/actv-zram=" + str(helper),
@@ -68,7 +72,7 @@ for mode in ("off", "on"):
 require(candidates["off"]["kernel"] == candidates["on"]["kernel"] == kernel.read_bytes(), "Candidate validation failed")
 require(candidates["off"]["ramdisk"] == candidates["on"]["ramdisk"], "Candidate validation failed")
 require(candidates["off"]["header"]["cmdline"] == image["header"]["cmdline"], "Candidate validation failed")
-require(candidates["on"]["header"]["cmdline"].split()[-1] == "actv_zram=1", "Candidate validation failed")
+require(candidates["on"]["header"]["cmdline"].split()[-1] == flag, "Candidate validation failed")
 new_entries, _ = m.ramdisk_archive(candidates["on"])
 a = {e["name"]: e for e in entries}
 b = {e["name"]: e for e in new_entries}
