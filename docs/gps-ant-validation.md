@@ -37,12 +37,50 @@ Neither GPS nor ANT+ is accepted yet. The stock receiver and ANT radio are separ
   the stock library's relocatability or replace that narrow compatibility layer before
   another device test; do not skip its initializer or advertise GPS as working.
 
+### Rebuilt GPS library and isolated linker test
+
+The stock ARM32 library retained `DT_RELCOUNT=43`, but `.rel.dyn` contained only two
+external relocations. The 344 zero bytes before the PLT relocation table exactly fit
+43 local relocations. The old pointers are 41 GOT entries, a finalizer literal and a
+`.fini_array` entry. The GPS-only builder checks the stock SHA-256, restores each
+addend and its `R_ARM_RELATIVE` record, updates the two table sizes and removes the
+old prelink trailer. It checks the resulting SHA-256 before copying the library into
+the image. The other 18 objects in the inspected GPS dependency closure have no PRE
+trailer. Existing PLT and external relocations are preserved.
+
+Run the ARM32 probe on a Docker host with the project's toolchain volume and ARM
+binfmt support. It extracts the linker and dependencies from the candidate itself.
+
+```sh
+bash scripts/test-kgw42n-gps-relocs.sh "$CANDIDATE/system.img"
+```
+
+The KGW42N linker loaded two copies simultaneously at `0x4087d000` and `0x408bd000`.
+All 43 words equaled their load base plus their addend in both copies, and both
+`dlclose` calls completed. KGW42N's GPS framework calls the same 40-byte interface
+layout that the stock HAL exports for init, start, stop and position mode. The HAL
+copies 36 bytes from the framework's 40-byte callback table. In a separate isolated
+daemon run, initialization passed the earlier failure site and reached ashmem creation.
+The host lacked `/dev/ashmem` and the daemon exited with SIGSEGV. The candidate kernel
+has `CONFIG_ASHMEM=y` and its uevent rules grant access to that node.
+
+Two independent builds from the same lean images and stock backup passed file
+readback and read-only `e2fsck`. Their SHA-256 digests matched byte for byte.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Lean recovery input | `9ceb6a4b01e6f7466e7b6adf39f88fb43bff5b27336914186433d4e9988913b4` |
+| Lean system input | `e8a3e29bbeffa1f6425102e3a5892e36dfd9483244de4511e58f091ce17606e2` |
+| Restored library | `4b40fb6edab290147be90db8bb316b719f1b8f8c0dac14adf34da8d8892d18b0` |
+| GPS recovery | `9f7d925b3430588161d668bfa75665fedd57e6f02137d8173eb969bc7e189be1` |
+| GPS system | `940deeab43b7fadd076287d52ae303a063cdc9d058a6e276e686c535432e299f` |
+
 ## ANT+ preflight
 
-- The stock system contains `libant_stack.so` and a distinct `wl1271_ANT.bin` (133 HCI
-  command packets). The legacy library opens its own socket, while regular W.1 Wear
-  Bluetooth owns the controller via `/dev/hci_tty`. The W.1 kernel has HCI protocol support
-  but shows no `hci0` for the running Wear transport. The library alone is not integration.
+- The lean recovery boots with the 172-command stock Bluetooth firmware. Stock loads
+  its separate 133-command ANT firmware through `hci0` after enabling Bluetooth, while
+  W.1 Wear Bluetooth owns the controller via `/dev/hci_tty`. See the
+  [offline firmware check and stock transport findings](ant-preflight.md).
 - Use the [ANT in Android platform layering](https://github.com/ant-wireless/ANT_in_Android#components)
   to keep the radio backend below the app API. First examine controller firmware and
   command/event coexistence under the existing Bluetooth owner. Do not start a second
