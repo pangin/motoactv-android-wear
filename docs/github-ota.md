@@ -134,3 +134,22 @@ on an actual W.1 watch before declaring the feature fully verified.
 For a live TLS failure, ActvUpdates logs the stock, fallback setup, or fallback handshake
 phase and exception class chain only. It does not log server messages, payloads, identifiers,
 or stack traces. A Settings route change does not itself resolve the device's TLS error.
+
+
+### Device check: stock-menu candidate, 2026-12-08 KST
+
+A compact copy of the patched system image booted, reconnected through the
+retained Nexus bond and exposed the bundled actv.updates package under
+/system/app. Settings and its Korean About screen were reached. The
+System updates row was not successfully activated during this trial,
+so the on-watch routing and visual parity are not yet verified. The
+full recovery slot was restored and the temporary system file removed;
+the existing system image was not overwritten.
+
+A separate diagnostic run used the previously retained W.1 recovery and
+installed the same checker temporarily after its Wear PROXY connected.
+The watch became slow before activity startup and UI queries returned
+a result. No TLS phase log was obtained. Do not infer a TLS cause from
+this run; previous on-device TLS failure remains unresolved. Before any
+new trial, check for and remove only the temporary actv.updates package
+if it remains on the Wear data image.
