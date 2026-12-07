@@ -3,7 +3,9 @@ set -euo pipefail
 base=/src/g2-wear
 donor=/src/defy/drivers/staging/zram
 repo=/repo/kernel
-out=/out/wear-4.4-zram
+name="${1:-wear-4.4-zram}"
+[[ "$name" =~ ^wear-4[.]4-zram(-[a-z0-9]+)*$ ]] || { echo "Invalid output name" >&2; exit 2; }
+out="/out/$name"
 mkdir "$out"
 tree="$(mktemp -d /out/g2-wear-zram.XXXXXX)"
 test -f "$base/Makefile"
@@ -25,5 +27,5 @@ make -C "$tree" O="$out" -j4 zImage > "$out/build.log" 2>&1 || {
 # Old 32-bit gcc cannot stat some files in a Windows-backed mount.
 cp /repo/scripts/kgw42n-zram-start.c "$out/zram-start.c"
 "${CROSS_COMPILE}gcc" -Os -std=gnu99 -static -nostdlib -fno-builtin -fomit-frame-pointer \
-  -Wall -Wextra -Werror -Wl,-e,_start -o "$out/zram-start" "$out/zram-start.c"
+  -I "$tree/arch/arm/include" -Wall -Wextra -Werror -Wl,-e,_start -o "$out/zram-start" "$out/zram-start.c"
 sha256sum "$out/arch/arm/boot/zImage" "$out/zram-start"

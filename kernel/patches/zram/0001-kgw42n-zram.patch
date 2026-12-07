@@ -15,33 +15,160 @@
  obj-$(CONFIG_IIO)		+= iio/
 +
 +obj-$(CONFIG_ZRAM) += zram/
---- a/include/linux/blkdev.h
-+++ b/include/linux/blkdev.h
-@@ -1262,6 +1262,7 @@
- #endif /* CONFIG_BLK_DEV_INTEGRITY */
- 
- struct block_device_operations {
-+	void (*swap_slot_free_notify)(struct block_device *, unsigned long);
- 	int (*open) (struct block_device *, fmode_t);
- 	int (*release) (struct gendisk *, fmode_t);
- 	int (*locked_ioctl) (struct block_device *, fmode_t, unsigned, unsigned long);
---- a/mm/swapfile.c
-+++ b/mm/swapfile.c
-@@ -589,6 +589,11 @@
- 			swap_list.next = p - swap_info;
- 		nr_swap_pages++;
- 		p->inuse_pages--;
-+		if (p->swap_file && p->bdev &&
-+		    S_ISBLK(p->swap_file->f_path.dentry->d_inode->i_mode) &&
-+		    p->bdev->bd_disk && p->bdev->bd_disk->fops &&
-+		    p->bdev->bd_disk->fops->swap_slot_free_notify)
-+			p->bdev->bd_disk->fops->swap_slot_free_notify(p->bdev, offset);
- 	}
- 	if (!swap_count(count))
- 		mem_cgroup_uncharge_swap(ent);
 --- a/drivers/staging/zram/zram_drv.c
 +++ b/drivers/staging/zram/zram_drv.c
-@@ -721,7 +721,9 @@
+@@ -390,7 +390,8 @@
+ static int zram_bvec_write(struct zram *zram, struct bio_vec *bvec, u32 index,
+ 			   int offset)
+ {
+-	int ret;
++	int ret, partial = is_partial_io(bvec);
++	bool raw = false;
+ 	u32 store_offset;
+ 	size_t clen;
+ 	struct zobj_header *zheader;
+@@ -400,35 +401,25 @@
+ 	page = bvec->bv_page;
+ 	src = zram->compress_buffer;
+ 
+-	if (is_partial_io(bvec)) {
++	if (partial) {
+ 		/*
+ 		 * This is a partial IO. We need to read the full page
+ 		 * before to write the changes.
+ 		 */
+-		uncmem = kmalloc(PAGE_SIZE, GFP_KERNEL);
++		uncmem = kmalloc(PAGE_SIZE, GFP_NOIO);
+ 		if (!uncmem) {
+ 			pr_info("Error allocating temp memory!\n");
+ 			ret = -ENOMEM;
+ 			goto out;
+ 		}
+ 		ret = zram_read_before_write(zram, uncmem, index);
+-		if (ret) {
+-			kfree(uncmem);
++		if (ret)
+ 			goto out;
+-		}
+-	}
+-
+-	/*
+-	 * System overwrites unused sectors. Free memory associated
+-	 * with this sector now.
+-	 */
+-	if (zram->table[index].page ||
+-	    zram_test_flag(zram, index, ZRAM_ZERO))
+-		zram_free_page(zram, index);
++	}
+ 
+ 	user_mem = kmap_atomic(page, KM_USER0);
+ 
+-	if (is_partial_io(bvec))
++	if (partial)
+ 		memcpy(uncmem + offset, user_mem + bvec->bv_offset,
+ 		       bvec->bv_len);
+ 	else
+@@ -436,24 +427,21 @@
+ 
+ 	if (page_zero_filled(uncmem)) {
+ 		kunmap_atomic(user_mem, KM_USER0);
+-		if (is_partial_io(bvec))
+-			kfree(uncmem);
++		zram_free_page(zram, index);
+ 		zram_stat_inc(&zram->stats.pages_zero);
+ 		zram_set_flag(zram, index, ZRAM_ZERO);
+ 		ret = 0;
+ 		goto out;
+ 	}
+ 
+-	COMPRESS(uncmem, PAGE_SIZE, src, &clen,
+-		zram->compress_workmem);
+-	ret = 0;
++	ret = COMPRESS(uncmem, PAGE_SIZE, src, &clen,
++		       zram->compress_workmem);
+ 
+ 	kunmap_atomic(user_mem, KM_USER0);
+-	if (is_partial_io(bvec))
+-			kfree(uncmem);
+ 
+ 	if (unlikely(ret != 0)) {
+ 		pr_err("Compression failed! err=%d\n", ret);
++		ret = -EIO;
+ 		goto out;
+ 	}
+ 
+@@ -473,15 +461,13 @@
+ 		}
+ 
+ 		store_offset = 0;
+-		zram_set_flag(zram, index, ZRAM_UNCOMPRESSED);
+-		zram_stat_inc(&zram->stats.pages_expand);
+-		zram->table[index].page = page_store;
+-		src = kmap_atomic(page, KM_USER0);
++		raw = true;
++		src = partial ? uncmem : kmap_atomic(page, KM_USER0);
+ 		goto memstore;
+ 	}
+ 
+ 	if (xv_malloc(zram->mem_pool, clen + sizeof(*zheader),
+-		      &zram->table[index].page, &store_offset,
++		      &page_store, &store_offset,
+ 		      GFP_NOIO | __GFP_HIGHMEM)) {
+ 		pr_info("Error allocating memory for compressed "
+ 			"page: %u, size=%zu\n", index, clen);
+@@ -490,25 +476,20 @@
+ 	}
+ 
+ memstore:
++	cmem = kmap_atomic(page_store, KM_USER1);
++	memcpy(cmem + store_offset, src, clen);
++	kunmap_atomic(cmem, KM_USER1);
++	if (raw && !partial)
++		kunmap_atomic(src, KM_USER0);
++
++	/* Retain the old block until the replacement has been allocated and copied. */
++	zram_free_page(zram, index);
++	zram->table[index].page = page_store;
+ 	zram->table[index].offset = store_offset;
+-
+-	cmem = kmap_atomic(zram->table[index].page, KM_USER1) +
+-		zram->table[index].offset;
+-
+-#if 0
+-	/* Back-reference needed for memory defragmentation */
+-	if (!zram_test_flag(zram, index, ZRAM_UNCOMPRESSED)) {
+-		zheader = (struct zobj_header *)cmem;
+-		zheader->table_idx = index;
+-		cmem += sizeof(*zheader);
+-	}
+-#endif
+-
+-	memcpy(cmem, src, clen);
+-
+-	kunmap_atomic(cmem, KM_USER1);
+-	if (unlikely(zram_test_flag(zram, index, ZRAM_UNCOMPRESSED)))
+-		kunmap_atomic(src, KM_USER0);
++	if (raw) {
++		zram_set_flag(zram, index, ZRAM_UNCOMPRESSED);
++		zram_stat_inc(&zram->stats.pages_expand);
++	}
+ 
+ 	/* Update stats */
+ 	zram_stat64_add(zram, &zram->stats.compr_size, clen);
+@@ -516,9 +497,11 @@
+ 	if (clen <= PAGE_SIZE / 2)
+ 		zram_stat_inc(&zram->stats.good_compress);
+ 
+-	return 0;
++	ret = 0;
+ 
+ out:
++	if (partial)
++		kfree(uncmem);
+ 	if (ret)
+ 		zram_stat64_inc(zram, &zram->stats.failed_writes);
+ 	return ret;
+@@ -721,7 +704,9 @@
  	}
  
  	num_pages = zram->disksize >> PAGE_SHIFT;
@@ -52,3 +179,32 @@
  	if (!zram->table) {
  		pr_err("Error allocating zram address table\n");
  		/* To prevent accessing table entries during cleanup */
+@@ -769,17 +754,7 @@
+ 	return ret;
+ }
+ 
+-void zram_slot_free_notify(struct block_device *bdev, unsigned long index)
+-{
+-	struct zram *zram;
+-
+-	zram = bdev->bd_disk->private_data;
+-	zram_free_page(zram, index);
+-	zram_stat64_inc(zram, &zram->stats.notify_free);
+-}
+-
+ static const struct block_device_operations zram_devops = {
+-	.swap_slot_free_notify = zram_slot_free_notify,
+ 	.owner = THIS_MODULE
+ };
+ 
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -585,7 +585,7 @@
+ 			p->lowest_bit = offset;
+ 		if (offset > p->highest_bit)
+ 			p->highest_bit = offset;
+-		if (p->prio > swap_info[swap_list.next].prio)
++		if (swap_list.next >= 0 && p->prio > swap_info[swap_list.next].prio)
+ 			swap_list.next = p - swap_info;
+ 		nr_swap_pages++;
+ 		p->inuse_pages--;

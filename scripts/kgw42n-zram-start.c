@@ -1,4 +1,5 @@
 /* MOTOACTV KGW42N experiment: initialize only the volatile zram0 device. */
+#include <asm/stat.h>
 typedef unsigned int u32;
 static unsigned char page[4096] __attribute__((aligned(4096)));
 static const char size[] = "33554432";
@@ -36,11 +37,41 @@ static int opt_in(void)
     return 0;
 }
 
+/* ARM EABI: O_NOFOLLOW is 0100000 and fstat64 is syscall 197. */
+static int expected_zram_device(unsigned *dev)
+{
+    char b[32];
+    unsigned major = 0;
+    int n, i = 0;
+    int fd = open_path("/sys/block/zram0/dev", 0);
+    if (fd < 0) return 0;
+    n = sys(3, fd, (unsigned)b, sizeof(b));
+    close_fd(fd);
+    while (i < n && b[i] >= '0' && b[i] <= '9') {
+        major = major * 10 + (unsigned)(b[i++] - '0');
+        if (major > 4095) return 0;
+    }
+    if (!major || n != i + 3 || b[i] != ':' || b[i+1] != '0' || b[i+2] != '\n')
+        return 0;
+    *dev = major << 8;  /* Linux new_encode_dev with minor 0. */
+    return 1;
+}
+
+static int trusted_zram_fd(int fd, unsigned expected)
+{
+    struct stat64 st;
+    return sys(197, fd, (unsigned)&st, 0) == 0 &&
+           (st.st_mode & 0170077) == 0060000 && st.st_uid == 0 &&
+           st.st_rdev == expected;
+}
+
 static int activate(void)
 {
     int fd, n, i;
+    unsigned expected_dev;
     char old[8];
     if (!opt_in()) return 0;
+    if (!expected_zram_device(&expected_dev)) return 1;
     /* Open and require an unused zram configuration, never a disk. */
     fd = open_path(disksize, 0);
     if (fd < 0) return 1;
@@ -52,8 +83,9 @@ static int activate(void)
     n = sys(4, fd, (unsigned)size, sizeof(size)-1);
     close_fd(fd);
     if (n != (int)sizeof(size)-1) return 4;
-    fd = open_path(node, 1);
+    fd = open_path(node, 1 | 0100000);
     if (fd < 0) return 5;
+    if (!trusted_zram_fd(fd, expected_dev)) { close_fd(fd); return 8; }
     ((u32 *)page)[256] = 1;
     ((u32 *)page)[257] = 8191;
     for (i=0; i<10; i++) page[sizeof(page)-10+i] = magic[i];
