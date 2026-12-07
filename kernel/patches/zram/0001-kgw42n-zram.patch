@@ -1,0 +1,54 @@
+--- a/drivers/staging/Kconfig
++++ b/drivers/staging/Kconfig
+@@ -125,5 +125,6 @@
+ 
+ source "drivers/staging/iio/Kconfig"
+ 
++source "drivers/staging/zram/Kconfig"
+ endif # !STAGING_EXCLUDE_BUILD
+ endif # STAGING
+--- a/drivers/staging/Makefile
++++ b/drivers/staging/Makefile
+@@ -44,3 +44,5 @@
+ obj-$(CONFIG_RAR_REGISTER)	+= rar/
+ obj-$(CONFIG_DX_SEP)		+= sep/
+ obj-$(CONFIG_IIO)		+= iio/
++
++obj-$(CONFIG_ZRAM) += zram/
+--- a/include/linux/blkdev.h
++++ b/include/linux/blkdev.h
+@@ -1262,6 +1262,7 @@
+ #endif /* CONFIG_BLK_DEV_INTEGRITY */
+ 
+ struct block_device_operations {
++	void (*swap_slot_free_notify)(struct block_device *, unsigned long);
+ 	int (*open) (struct block_device *, fmode_t);
+ 	int (*release) (struct gendisk *, fmode_t);
+ 	int (*locked_ioctl) (struct block_device *, fmode_t, unsigned, unsigned long);
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -589,6 +589,11 @@
+ 			swap_list.next = p - swap_info;
+ 		nr_swap_pages++;
+ 		p->inuse_pages--;
++		if (p->swap_file && p->bdev &&
++		    S_ISBLK(p->swap_file->f_path.dentry->d_inode->i_mode) &&
++		    p->bdev->bd_disk && p->bdev->bd_disk->fops &&
++		    p->bdev->bd_disk->fops->swap_slot_free_notify)
++			p->bdev->bd_disk->fops->swap_slot_free_notify(p->bdev, offset);
+ 	}
+ 	if (!swap_count(count))
+ 		mem_cgroup_uncharge_swap(ent);
+--- a/drivers/staging/zram/zram_drv.c
++++ b/drivers/staging/zram/zram_drv.c
+@@ -721,7 +721,9 @@
+ 	}
+ 
+ 	num_pages = zram->disksize >> PAGE_SHIFT;
+-	zram->table = vzalloc(num_pages * sizeof(*zram->table));
++	zram->table = vmalloc(num_pages * sizeof(*zram->table));
++	if (zram->table)
++		memset(zram->table, 0, num_pages * sizeof(*zram->table));
+ 	if (!zram->table) {
+ 		pr_err("Error allocating zram address table\n");
+ 		/* To prevent accessing table entries during cleanup */

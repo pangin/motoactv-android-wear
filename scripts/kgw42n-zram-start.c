@@ -1,0 +1,69 @@
+/* MOTOACTV KGW42N experiment: initialize only the volatile zram0 device. */
+typedef unsigned int u32;
+static unsigned char page[4096] __attribute__((aligned(4096)));
+static const char size[] = "33554432";
+static const char node[] = "/dev/block/zram0";
+static const char disksize[] = "/sys/block/zram0/disksize";
+static const char flag[] = "actv_zram=1";
+static const char magic[] = "SWAPSPACE2";
+
+static inline int sys(int nr, unsigned a, unsigned b, unsigned c)
+{
+    register unsigned r0 asm("r0") = a;
+    register unsigned r1 asm("r1") = b;
+    register unsigned r2 asm("r2") = c;
+    register int r7 asm("r7") = nr;
+    asm volatile ("svc 0" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r7) : "memory", "cc");
+    return (int)r0;
+}
+static int open_path(const char *path, int flags) { return sys(5, (unsigned)path, flags, 0); }
+static void close_fd(int fd) { sys(6, fd, 0, 0); }
+
+static int opt_in(void)
+{
+    int i, j, n, fd = open_path("/proc/cmdline", 0);
+    char buf[1024];
+    if (fd < 0) return 0;
+    n = sys(3, fd, (unsigned)buf, sizeof(buf));
+    close_fd(fd);
+    for (i = 0; i + (int)sizeof(flag) <= n; i++) {
+        if (i && buf[i - 1] != ' ') continue;
+        for (j = 0; j < (int)sizeof(flag) - 1 && buf[i + j] == flag[j]; j++);
+        if (j == (int)sizeof(flag)-1 &&
+            (buf[i+j] == ' ' || buf[i+j] == '\n'))
+            return 1;
+    }
+    return 0;
+}
+
+static int activate(void)
+{
+    int fd, n, i;
+    char old[8];
+    if (!opt_in()) return 0;
+    /* Open and require an unused zram configuration, never a disk. */
+    fd = open_path(disksize, 0);
+    if (fd < 0) return 1;
+    n = sys(3, fd, (unsigned)old, sizeof(old));
+    close_fd(fd);
+    if (n != 2 || old[0] != '0' || old[1] != '\n') return 2;
+    fd = open_path(disksize, 1);
+    if (fd < 0) return 3;
+    n = sys(4, fd, (unsigned)size, sizeof(size)-1);
+    close_fd(fd);
+    if (n != (int)sizeof(size)-1) return 4;
+    fd = open_path(node, 1);
+    if (fd < 0) return 5;
+    ((u32 *)page)[256] = 1;
+    ((u32 *)page)[257] = 8191;
+    for (i=0; i<10; i++) page[sizeof(page)-10+i] = magic[i];
+    n = sys(4, fd, (unsigned)page, sizeof(page));
+    close_fd(fd);
+    if (n != (int)sizeof(page)) return 6;
+    return sys(87, (unsigned)node, 0, 0) == 0 ? 0 : 7;
+}
+void __attribute__((noreturn)) _start(void)
+{
+    sys(1, activate(), 0, 0);
+    for (;;) {}
+}
