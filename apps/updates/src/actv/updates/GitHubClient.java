@@ -21,10 +21,34 @@ final class GitHubClient {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         try {
             return fetch(url, null, deadline);
-        } catch (SSLHandshakeException stockError) {
-            if (!GitHubTrust.missingStockAnchor(stockError)) throw stockError;
-            return fetch(url, GitHubTrust.fallbackFactory(url), deadline);
+        } catch (SSLException stockError) {
+            boolean missingAnchor = stockError instanceof SSLHandshakeException
+                    && GitHubTrust.missingStockAnchor((SSLHandshakeException) stockError);
+            logTls(missingAnchor ? "stock missing anchor" : "stock TLS", stockError);
+            if (!missingAnchor) throw stockError;
+            SSLSocketFactory fallback;
+            try {
+                fallback = GitHubTrust.fallbackFactory(url);
+            } catch (IOException error) {
+                logTls("fallback setup", error);
+                throw error;
+            }
+            try {
+                return fetch(url, fallback, deadline);
+            } catch (SSLException error) {
+                logTls("fallback handshake", error);
+                throw error;
+            }
         }
+    }
+
+    private static void logTls(String phase, Throwable error) {
+        // Never log peer data, account information, IPs, exception messages or stacks.
+        StringBuilder classes = new StringBuilder(phase);
+        for (int i = 0; error != null && i < 6; i++, error = error.getCause()) {
+            classes.append(' ').append(error.getClass().getSimpleName());
+        }
+        android.util.Log.w("ActvUpdates", classes.toString());
     }
 
     private static int fetch(URL url, SSLSocketFactory fallback, long deadline) throws IOException {

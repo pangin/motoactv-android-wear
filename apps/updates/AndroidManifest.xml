@@ -5,12 +5,12 @@
     android:versionName="1">
     <uses-sdk android:minSdkVersion="20" android:targetSdkVersion="20" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:label="MOTOACTV Updates" android:allowBackup="false"
+    <application android:label="System updates" android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name=".Updates" android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="android.settings.SYSTEM_UPDATE_MOTOACTV" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
     </application>

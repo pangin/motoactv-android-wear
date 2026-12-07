@@ -1,7 +1,8 @@
 # GitHub Releases update check for 4.4W.1
 
-**MOTOACTV Updates** is an opt-in, read-only release checker for KGW42N. Open it from
-the watch's app list and tap **Check GitHub** while Wear is connected. It only queries
+The optional KGW42N release checker opens from **Settings > About > System updates**
+without adding a launcher icon. It starts on entry and presents a Wear-style check,
+result, close and retry screen. It only queries
 [pangin/motoactv-android-wear Releases](https://github.com/pangin/motoactv-android-wear/releases),
 without credentials. It does not replace Motorola's stock updater, fetch donor OTAs,
 run in the background, download an image, change the boot slot or install anything.
@@ -45,7 +46,7 @@ installation if it is not wanted. To bundle it in a release candidate, apply
 bash scripts/transplant.sh "$LEAN_SYSTEM" transplant/kgw42n/update-checker.debugfs "$NEW_SYSTEM"
 ```
 
-No reboot or recovery flash is required to test the app. Integrating a release into
+No reboot or recovery flash is required for the app-only smoke test. The Settings route needs a separate candidate image and a real menu-tap test. Integrating a release into
 the watch still uses reviewed source changes, a locally rebuilt system image, verified
 hashes, private backup and explicit staging under [the existing safety rules](safety.md).
 Do not publish stock dumps, proprietary donor components, or preassembled images that
@@ -129,3 +130,7 @@ ACTV_OTA_JSON_RUNTIME to a path containing the runnable KitKat AOSP JsonReader
 classes (not the SDK stubs) to run the JSON fixtures as well. The tests do not cover the live watch
 transport or launcher. Test network success, offline failure and a published W.1 tag
 on an actual W.1 watch before declaring the feature fully verified.
+
+For a live TLS failure, ActvUpdates logs the stock, fallback setup, or fallback handshake
+phase and exception class chain only. It does not log server messages, payloads, identifiers,
+or stack traces. A Settings route change does not itself resolve the device's TLS error.
