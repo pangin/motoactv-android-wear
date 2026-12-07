@@ -95,14 +95,36 @@ temporary test keys, not an owner key or any watch or production release.
 
 ## TLS or repository problems
 
-KitKat's factory uses its usual certificate and hostname verification, with TLS 1.2
-enabled only on this request. No CA, hostname override, cleartext fallback or redirect is
-used. A watch with stale time, unavailable Wear proxy, or an incompatible CA store can
-still fail. If checking fails, use the linked Releases page from a PC or phone. A private
-or unavailable repository is not an empty release list: this client intentionally neither
-stores nor asks for a GitHub token.
+KitKat uses its stock certificate trust and hostname verifier first, with TLS 1.2 enabled
+only on this request. If Conscrypt reports the exact missing-trust-anchor certificate path
+error, the app retries **only** the literal `api.github.com` Releases URL once. The retry
+uses an in-memory trust store with one reviewed Sectigo E46 root and the normal PKIX
+certificate validation. The original hostname verifier still has to approve
+`api.github.com`. No redirects, HTTP, relaxed identity checks, global CA changes, or
+accept-all trust manager are used. Other TLS failures do not trigger the retry.
 
-The default host tests check URL, tags, bounded reads and TLS configuration. Set
+The bundled certificate is the public [Sectigo E46 server-authentication root](https://www.sectigo.com/sectigo-public-root-cas-migration)
+([certificate download](https://crt.sh/?d=4256644603)); its SHA-256 DER fingerprint
+`C90F26F0FB1B4018B22227519B5CA2B53E2CA5B3BE5CF18EFE1BEF47380C5383` matches
+[Mozilla's NSS inclusion record](https://bugzilla.mozilla.org/show_bug.cgi?id=1817340).
+It is an ECDSA P-384 CA, valid 2021-03-22 through 2046-03-21 (UTC). The app checks its
+fingerprint, CA/self-issued properties, validity and self-signature before use. It
+does not fetch replacement trust anchors from the network. If GitHub changes chain,
+Sectigo retires the root, or a root is distrusted, review upstream evidence, remove or
+replace the fallback in a reviewed source change, then rebuild. Use a modern PC in the
+meantime. Accurate time is mandatory; a watch whose clock has reset to 2014 cannot pass
+this check. A disconnected Wear proxy can still fail before TLS. A private or unavailable
+repository is not an empty release list: the client neither stores nor asks for a token.
+
+`KGW42N` Conscrypt and its native OpenSSL library advertise ECDSA SHA-256/SHA-384 and
+the ECDHE-ECDSA AES-128 GCM-SHA256 and CBC-SHA256 suites. A PC handshake with TLS 1.2,
+P-256/P-384, and the E46 root alone verified GitHub for either suite on 2026-12-07; the
+unmodified lean image's CA bundle did not verify that chain. This is not proof that
+the legacy device can negotiate through its Bluetooth proxy. The live watch trial
+must verify ordinary UTC, usable Wear data path, GitHub success, and fail-closed
+behavior before the fallback is treated as device-proven.
+
+The default host tests check URL, tags, bounded reads and TLS configuration, pinned trust, wrong-host rejection and fail-closed retry. Set
 ACTV_OTA_JSON_RUNTIME to a path containing the runnable KitKat AOSP JsonReader
 classes (not the SDK stubs) to run the JSON fixtures as well. The tests do not cover the live watch
 transport or launcher. Test network success, offline failure and a published W.1 tag

@@ -11,22 +11,41 @@ import java.net.URL;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 final class GitHubClient {
     static int latest() throws IOException {
-        HttpsURLConnection connection = (HttpsURLConnection) new URL(Releases.API).openConnection();
+        URL url = new URL(Releases.API);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         try {
-            connection.setSSLSocketFactory(new Tls12(connection.getSSLSocketFactory()));
+            return fetch(url, null, deadline);
+        } catch (SSLHandshakeException stockError) {
+            if (!GitHubTrust.missingStockAnchor(stockError)) throw stockError;
+            return fetch(url, GitHubTrust.fallbackFactory(url), deadline);
+        }
+    }
+
+    private static int fetch(URL url, SSLSocketFactory fallback, long deadline) throws IOException {
+        if (!GitHubTrust.approvedEndpoint(url)) throw new SSLException("Unexpected update endpoint");
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0 || Thread.currentThread().isInterrupted()) {
+            throw new IOException("Request timed out");
+        }
+        int timeout = (int) Math.max(1, Math.min(7000, TimeUnit.NANOSECONDS.toMillis(remaining)));
+        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
+        try {
+            SSLSocketFactory delegate = fallback == null ? connection.getSSLSocketFactory() : fallback;
+            connection.setSSLSocketFactory(new Tls12(delegate));
+            if (fallback != null) connection.setHostnameVerifier(GitHubTrust.scopedHostnameVerifier());
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
-            connection.setConnectTimeout(7000);
-            connection.setReadTimeout(7000);
+            connection.setConnectTimeout(timeout);
+            connection.setReadTimeout(timeout);
             connection.setRequestProperty("Accept", "application/vnd.github+json");
             connection.setRequestProperty("User-Agent", "MOTOACTV-W1-Updates/1");
             connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
             int code = connection.getResponseCode();
             if (code != 200) throw new IOException("GitHub HTTP " + code);
             if (connection.getContentLength() > Releases.MAX_BYTES) throw new IOException("Response too large");

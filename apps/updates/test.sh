@@ -12,6 +12,7 @@ for f in "$HERE"/src/actv/updates/*.java "$HERE"/test/actv/updates/*.java; do
 done
 javac --release 8 -encoding UTF-8 -cp "$(hostpath "$API")" -d "$(hostpath "$W")" "${sources[@]}"
 java -cp "$(hostpath "$W")" actv.updates.ReleasesTest
+java -cp "$(hostpath "$W")" actv.updates.GitHubTrustTest
 if [ -n "${ACTV_OTA_JSON_RUNTIME:-}" ]; then
   # Runnable KitKat android.util.JsonReader classes, not the SDK stubs.
   SEP=:
