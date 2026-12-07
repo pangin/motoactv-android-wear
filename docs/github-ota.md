@@ -51,6 +51,48 @@ hashes, private backup and explicit staging under [the existing safety rules](sa
 Do not publish stock dumps, proprietary donor components, or preassembled images that
 include them. Do not install an unsigned image based on this release-checker's result.
 
+## Verify source before building a release
+
+The watch is a discovery client, not an installer or signature verifier. HTTPS authenticates
+the Releases feed connection but is not a signature on firmware or on the source tag. The
+GitHub release should contain reviewed source and instructions only. Never upload stock dumps,
+private keys, donor or stock APKs, or preassembled images made from those inputs.
+
+The maintainer signs the exact reviewed release commit with an **annotated SSH-signed Git tag**
+named `motoactv-w1-N`. Use the maintainer's release key, not the APK developer key. Share the
+corresponding OpenSSH Ed25519 public key or its fingerprint with users through an independent
+trusted channel before the first release and whenever rotating the key. Do not trust a key found
+only beside the release being verified. The repository does not choose or ship a release trust
+key for the owner.
+
+From a trusted local checkout of the verifier (Python 3.8+, Git, OpenSSH with `-Y verify`),
+after reading the release notes on the pinned owner page:
+
+```sh
+TAG=motoactv-w1-1
+git fetch --no-tags https://github.com/pangin/motoactv-android-wear.git \
+  "refs/tags/$TAG:refs/tags/$TAG"
+python3 scripts/verify-w1-release.py "$TAG" \
+  --trusted-key "$HOME/motoactv-release.pub" --min-release 1
+```
+
+Set `--min-release` to your known-good installed release number (or one greater if
+you want to reject same-version rebuilds); use 1 only for a first install. If you know the
+reviewed commit independently, also pass `--expected-commit` with its full hash. Do not
+force-update a tag on fetch if it differs. Only an exact signed tag name pointing directly
+to a commit, verified by the pinned key, prints a commit ID. It does not check out, run,
+download a release asset or make device changes.
+
+Build in a clean checkout of the printed commit using your private, locally verified
+inputs. Record SHA-256 for the system/recovery you built, then use the existing backup,
+battery, isolated staging, readback, rollback and live-check process. The ZIP snapshot
+button and mutable release asset hashes are not substitutes for the signed tag. Retain
+the previous verified image and pairing data until the new candidate passes. There is no
+claim of unattended on-watch OTA installation for W.1.
+
+Run the verifier tests with `python3 -B scripts/tests/test-verify-w1-release.py`. They use
+temporary test keys, not an owner key or any watch or production release.
+
 ## TLS or repository problems
 
 KitKat's factory uses its usual certificate and hostname verification, with TLS 1.2
