@@ -43,6 +43,70 @@ The first roughly 90 seconds read about 168 MiB from internal media in
 both trials. Maximum battery temperatures were 33 C off and 34 C on.
 The prior stall did not reproduce, so this is evidence of functionality,
 not that zram fixes it. The pre-experiment recovery slot was restored and its
-full checksum matched. The revised kernel requires a new on-device smoke and sustained swap-out/in test. Phone sync and notification/HTTPS regression with
-the enabled candidate and release OTA review remain necessary. Do not mark
-fresh pairing passed based on existing-bond reboots.
+full checksum matched. The revised-kernel trial below records the subsequent
+on-device swap-out/in checks. Long-running stability, phone regression and
+release review remain open.
+
+### Revised kernel on the watch, 2026-12-07
+
+One boot of the enabled image from `d4d3a22` used the existing lean Wear data.
+The SHA-256 of the tested recovery was
+`e603b811d55ec88dfbd6ec2e2c7a7edf7e8479e8fb5ff1c9b2fc454cd526abc5`.
+The watch started in stock 2.3.4 at full charge and 34 °C. The existing Wear
+data backup and full recovery backup matched their recorded digests. The
+documented slot writer saved the current slot and verified the candidate readback.
+
+HomeActivity had focus by 65 s uptime. A capture at approximately 86 s showed
+the analog watch face after automatic boot. The retained setup flag was 1.
+The only entry in `/proc/swaps` was zram0, configured for 33,554,432 bytes
+with 32,760 KiB usable. An injected swipe opened the face's card. Power
+reported Awake/ON, Dozing/DOZING and Awake/ON across injected sleep and wake.
+Physical input, deep suspend on battery, below-full charging and sensor
+response still require operator checks.
+
+| Bounded load | Peak probe allocation | Δ pswpout | Δ pswpin | Pages with swap PTE and matching contents |
+| --- | ---: | ---: | ---: | ---: |
+| Initial allocation | 64 MiB | 1,288 | 16 | 0 |
+| First run with cold pages | 72 MiB | 457 | 24 | 5 |
+| Repeat with cold pages | 44 MiB | 48 | 26 | 12 |
+
+The last two runs read every word in each flagged 4 KiB page and matched
+the page-specific pattern. zram device read/write counters also advanced by
+24/457 and 26/48 in the corresponding sampling intervals. These counters
+are device-wide. A particular swap PTE may also fault from the kernel swap
+cache. Sampling observed 7,336 KiB peak swap usage and 2,146,304 bytes peak
+`mem_used_total` (2,110,507 bytes compressed payload). `invalid_io` stayed
+zero. Battery samples during the Wear run were 31–32 °C.
+
+CPU I/O wait was 67.5% from uptime 89.04 to 104.73 s during the initial
+load. Internal media counters grew by 1.31 MiB read and 64 KiB written over
+that interval. During the 72 MiB run the low-memory killer terminated one
+adj-15 background process. The captured kernel log showed no new oops,
+panic or block I/O error. The earlier long-uptime UI slowdown remains open.
+
+The watch returned to stock 2.3.4. Restoring the lean recovery using the
+same slot writer reproduced the pre-test MD5 of the entire 9 MiB slot,
+`f566a41956751e7252d32f99d9a82460`. The Nexus was unavailable and the watch
+had no network route. Reconnect, sync, notification, DNS/HTTPS, successful
+GitHub Releases lookup, fresh pairing and multi-boot acceptance remain open.
+
+### Reproduce the bounded load
+
+Build `scripts/kgw42n-swap-probe.c` with the project's ARM GCC and the
+KGW42N libc from the private system image. Run on the verified test boot
+with a charged watch, USB monitoring and a checked rollback image.
+
+```sh
+arm-eabi-gcc -std=gnu99 -Wall -Wextra -Os -nostdlib -fno-short-enums \
+  -fPIE -pie -fno-stack-protector -Wl,-e,_start,--dynamic-linker,/system/bin/linker,--allow-shlib-undefined \
+  scripts/kgw42n-swap-probe.c -L"$PRIVATE_W1_LIB" -lc -lgcc -o "$PRIVATE_OUT/swap-probe"
+```
+
+Verify the sole active swap device and its size first. Sample `/proc/vmstat`,
+`/proc/stat`, `/proc/diskstats`, the zram sysfs counters and battery temperature
+before and after each run. Push the executable to a temporary path under
+`/data/local/tmp`, give it execute permission, run it as shell and remove it
+afterwards. It populates 4 MiB at a time up to 80 MiB, sets a 50 s alarm,
+and checks battery temperature before each stage with a 39 °C stop. It exits
+early once it verifies a swapped page. Status 1 signals a mismatch, 2 a
+measurement or temperature failure, and 3 no probe page observed swapped.
