@@ -171,5 +171,33 @@ nominal device exceeds twice local RAM and provides no physical zram
 memory-limit interface. Do not fill the device synthetically or make
 this the release default on capacity alone. For a bounded existing-bond
 sync trial with recovery armed, record actual SwapTotal and zram RAM use,
-major faults, I/O wait, UI responsiveness and temperature. This profile
-has not been tested on hardware.
+major faults, I/O wait, UI responsiveness and temperature. See the device run below.
+
+### Moto 360 2x profile on the watch, 2026-12-08 KST
+
+The recovery SHA-256 was
+3818ac9a951187d1e8b9dd8a6bcdf37f0a1c1cb65a239557c3bc252ffc35ef38.
+Before booting, we verified a fresh 512 MiB Wear data backup and backed up
+the full recovery slot. W.1 reported 248,824 KiB MemTotal and one swap
+device, zram0, with 799,752 KiB usable (818,954,240 bytes raw size).
+Thus the two nominal capacities sum to 1,048,576 KiB on this board.
+
+HomeActivity had focus by 42.45 s. With the existing Nexus 6P bond and the
+Wear 2.66 app brought forward during the test, the Wear PROXY was connected
+by 88.89 s and remained connected at the last such check, around 355 s.
+Kernel counters were still readable at 392.10 s. In 42 samples, peak swap
+use was 1,020 KiB, reported zram backing peaked at 401,408 bytes,
+invalid_io remained zero, and battery temperature ranged from 34 to 35 C.
+After 250 s, observed I/O wait peaked at 0.2%, and p22 reads during the
+sampled intervals totaled about 2.1 MiB. No prior-style slowdown was
+observed during this short retained-bond run. With less than 1 MiB of
+swap actually in use at the end, this is not evidence that the larger
+capacity fixes the earlier workload or can remain stable if filled.
+
+The [GitHub Releases checker](https://github.com/pangin/motoactv-android-wear/pull/9)
+returned "GitHub TLS unavailable" while the Wear PROXY was connected.
+Watch and phone UTC readings taken shortly afterward differed by one
+second; the exact handshake failure was not captured. The test checker
+was uninstalled. The watch returned to stock 2.3.4, and the full recovery
+slot matched its original MD5. No fresh pairing or long-run release
+acceptance is claimed.
