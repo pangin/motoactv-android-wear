@@ -110,3 +110,45 @@ afterwards. It populates 4 MiB at a time up to 80 MiB, sets a 50 s alarm,
 and checks battery temperature before each stage with a 39 °C stop. It exits
 early once it verifies a swapped page. Status 1 signals a mismatch, 2 a
 measurement or temperature failure, and 3 no probe page observed swapped.
+
+### Retained Nexus bond: real sync reproduces the stall (2026-12-07)
+
+The same revision booted with the Nexus 6P on Wear 2.66 and without clearing
+either device's pairing data. At 40.49 s of watch uptime HomeActivity had
+focus and zram0 was active. The phone's validated Wi-Fi was available. The
+watch's Wear PROXY network was idle at 60.93 s and connected by 122.62 s
+after the phone Wear app was brought to the foreground. The clocks agreed
+within about two seconds. This tested an existing bond, not initial pairing.
+
+MOTOACTV Updates opened and its Check GitHub control was exercised. No
+terminal response was captured. The watch slowed until even framework
+queries stopped returning promptly, although kernel counters remained
+readable. OTA remains unverified end to end. The PC-side feed, KitKat
+JsonReader, TLS policy, and eight source-tag verification tests passed.
+
+| Sample | Swap used | Swap-in / swap-out pages | Major faults | Direct scan (Normal) | Allocation stalls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| After reconnect | 1,260 KiB | 221 / 393 | 2,075 | not sampled | not sampled |
+| At about 359 s | 32,760 KiB | 3,806 / 11,923 | 8,684 | 502,267 | 7,286 |
+| Next sample | full in the prior sample | 4,142 / 11,992 | 13,913 | 789,231 | 11,715 |
+
+The last two counter snapshots saw roughly 80.5% CPU I/O wait and 818 MiB
+of additional reads on the partition that contains the Wear images.
+Compressed backing was about 9.5 MiB and invalid_io stayed at zero; battery
+temperature was 34 C. This shows severe memory and backing-storage pressure
+under real sync, not a proven leak, a zram data error, or a proven causal
+effect from enabling zram. Do not treat the watch-only swap probe as a
+stability pass or increase zram capacity on the basis of this run alone.
+
+Next isolate the workload: compare this exact on/off image pair against
+the retained bond and same initial app state, with bounded host-side
+capture starting before sync. Record p22 and loop I/O alongside reclaim,
+per-process memory and task wait states; defer a fresh pair until this
+connected-boot regression no longer blocks the UI. Keep the fallback
+armed. Do not merge or release on this evidence.
+
+
+The watch returned to stock 2.3.4, and the full recovery-slot readback
+matched the pre-test MD5. Removal of the temporary checker before the timeout
+could not be verified. On the next Wear boot, remove only actv.updates if
+present; do not clear the companion app data or pairing settings.
