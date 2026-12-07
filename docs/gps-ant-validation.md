@@ -75,6 +75,21 @@ readback and read-only `e2fsck`. Their SHA-256 digests matched byte for byte.
 | GPS recovery | `9f7d925b3430588161d668bfa75665fedd57e6f02137d8173eb969bc7e189be1` |
 | GPS system | `940deeab43b7fadd076287d52ae303a063cdc9d058a6e276e686c535432e299f` |
 
+### Rebuilt candidate on hardware (2026-12-07 KST)
+
+- The separate recovery and updated GPS system image matched their readbacks. The normal
+  KGW42N system and paired data images were not changed. The `locDrv` service ran but
+  `gkisystem` stopped with SIGSEGV at `0x0000002e` around 10.44 seconds. The GPS sockets
+  were absent. The watch remained at the boot animation, so neither GPS framework startup
+  nor a receiver fix was verified.
+- A controlled ARM userspace run with the original library reproduced `0x9f113794`.
+  With the restored library and its two writable directories, execution passed that
+  point and reproduced `0x0000002e` immediately after opening `/dev/ashmem` failed
+  with ENOENT. Disassembly shows the shared-memory constructor's negative return enters
+  the vendor error handler. This does not establish the watch's errno: it exposed an
+  ashmem device node when subsequently inspected. Check open, SET_NAME, SET_SIZE and
+  mmap on the watch before changing permissions, startup order or the kernel.
+
 ## ANT+ preflight
 
 - The lean recovery boots with the 172-command stock Bluetooth firmware. Stock loads
