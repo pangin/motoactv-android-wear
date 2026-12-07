@@ -23,6 +23,20 @@ Neither GPS nor ANT+ is accepted yet. The stock receiver and ANT radio are separ
   Advertise `android.hardware.location.gps` only once this works. Finally verify Home and
   Wear reconnection with the normal boot/data path.
 
+### First device boot (2026-12-07 KST)
+
+- The separate recovery and system readbacks passed. KGW42N finished booting with `/data`
+  in RAM, leaving the normal W.1 image and its pairing untouched. `locDrv` started `SiRFDrv`.
+  A small GPS-only test app requested the framework provider, but the framework reported
+  `native_start failed`; no satellites, position or first-fix time were obtained.
+- `gkisystem` exited at around 10 seconds with SIGSEGV in `libgki.so`'s
+  `kiFillProcessGlobalInfo`, so the two GPS sockets disappeared. The fault address is
+  `0x9f113794`, the exact address in the relevant GOT slot. The stock library carries a
+  `PRE ` trailer for base `0x9f100000` and there is no runtime relocation for that GOT slot.
+  This points to a legacy prelink incompatibility, not to reception conditions. Restore
+  the stock library's relocatability or replace that narrow compatibility layer before
+  another device test; do not skip its initializer or advertise GPS as working.
+
 ## ANT+ preflight
 
 - The stock system contains `libant_stack.so` and a distinct `wl1271_ANT.bin` (133 HCI
