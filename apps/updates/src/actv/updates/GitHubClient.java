@@ -1,0 +1,145 @@
+package actv.updates;
+
+import android.util.JsonReader;
+import android.util.JsonToken;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.net.URL;
+import java.util.concurrent.TimeUnit;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+
+final class GitHubClient {
+    static int latest() throws IOException {
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(Releases.API).openConnection();
+        try {
+            connection.setSSLSocketFactory(new Tls12(connection.getSSLSocketFactory()));
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setConnectTimeout(7000);
+            connection.setReadTimeout(7000);
+            connection.setRequestProperty("Accept", "application/vnd.github+json");
+            connection.setRequestProperty("User-Agent", "MOTOACTV-W1-Updates/1");
+            connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            int code = connection.getResponseCode();
+            if (code != 200) throw new IOException("GitHub HTTP " + code);
+            if (connection.getContentLength() > Releases.MAX_BYTES) throw new IOException("Response too large");
+            try (InputStream stream = connection.getInputStream()) {
+                return latestFromJson(Releases.read(stream, Releases.MAX_BYTES, deadline));
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    static final class InvalidFeed extends IOException {
+        InvalidFeed() { super("Unexpected release response"); }
+    }
+
+    static int latestFromJson(String input) throws IOException {
+        try (JsonReader reader = new JsonReader(new StringReader(input))) {
+            int latest = 0;
+            int count = 0;
+            reader.beginArray();
+            while (reader.hasNext()) {
+                if (++count > Releases.PAGE_SIZE) throw new InvalidFeed();
+                String tag = null;
+                String publishedAt = null;
+                Boolean draft = null;
+                Boolean prerelease = null;
+                boolean sawPublished = false;
+                reader.beginObject();
+                while (reader.hasNext()) {
+                    String name = reader.nextName();
+                    JsonToken type = reader.peek();
+                    switch (name) {
+                        case "tag_name":
+                            if (tag != null || type != JsonToken.STRING) throw new InvalidFeed();
+                            tag = reader.nextString();
+                            break;
+                        case "published_at":
+                            if (sawPublished) throw new InvalidFeed();
+                            sawPublished = true;
+                            if (type == JsonToken.NULL) reader.nextNull();
+                            else if (type == JsonToken.STRING) publishedAt = reader.nextString();
+                            else throw new InvalidFeed();
+                            break;
+                        case "draft":
+                            if (draft != null || type != JsonToken.BOOLEAN) throw new InvalidFeed();
+                            draft = reader.nextBoolean();
+                            break;
+                        case "prerelease":
+                            if (prerelease != null || type != JsonToken.BOOLEAN) throw new InvalidFeed();
+                            prerelease = reader.nextBoolean();
+                            break;
+                        default:
+                            reader.skipValue();
+                    }
+                }
+                reader.endObject();
+                if (tag == null || draft == null || prerelease == null || !sawPublished) {
+                    throw new InvalidFeed();
+                }
+                latest = Math.max(latest, Releases.stable(tag, draft, prerelease, publishedAt));
+            }
+            reader.endArray();
+            if (reader.peek() != JsonToken.END_DOCUMENT) throw new InvalidFeed();
+            return latest;
+        } catch (IOException | IllegalStateException badJson) {
+            throw new InvalidFeed();
+        }
+    }
+
+    // KitKat supports TLS 1.2 but may not enable it for client sockets by default.
+    // Retain Android's certificate trust, hostname verification and factory configuration.
+    static final class Tls12 extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+        Tls12(SSLSocketFactory delegate) { this.delegate = delegate; }
+
+        private Socket set(Socket socket) throws IOException {
+            if (socket instanceof SSLSocket) {
+                SSLSocket ssl = (SSLSocket) socket;
+                for (String protocol : ssl.getSupportedProtocols()) {
+                    if ("TLSv1.2".equals(protocol)) {
+                        ssl.setEnabledProtocols(new String[] {protocol});
+                        return socket;
+                    }
+                }
+            }
+            socket.close();
+            throw new SSLException("TLS 1.2 is not available");
+        }
+
+        @Override public Socket createSocket() throws IOException {
+            return set(delegate.createSocket());
+        }
+        @Override public Socket createSocket(Socket s, String host, int port, boolean autoClose)
+                throws IOException {
+            return set(delegate.createSocket(s, host, port, autoClose));
+        }
+        @Override public Socket createSocket(String host, int port) throws IOException {
+            return set(delegate.createSocket(host, port));
+        }
+        @Override public Socket createSocket(String host, int port, InetAddress local, int localPort)
+                throws IOException {
+            return set(delegate.createSocket(host, port, local, localPort));
+        }
+        @Override public Socket createSocket(InetAddress host, int port) throws IOException {
+            return set(delegate.createSocket(host, port));
+        }
+        @Override public Socket createSocket(InetAddress host, int port, InetAddress local, int localPort)
+                throws IOException {
+            return set(delegate.createSocket(host, port, local, localPort));
+        }
+        @Override public String[] getDefaultCipherSuites() { return delegate.getDefaultCipherSuites(); }
+        @Override public String[] getSupportedCipherSuites() { return delegate.getSupportedCipherSuites(); }
+    }
+
+    private GitHubClient() {}
+}

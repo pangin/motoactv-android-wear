@@ -1,0 +1,3 @@
+# Optional W.1 update-discovery app. Apply after the lean port recipe.
+# Build to the private output path first with apps/updates/build.sh.
+add private/out/actv-updates.apk /app/ActvUpdates.apk 0644 0 0

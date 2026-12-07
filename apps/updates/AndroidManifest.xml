@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="actv.updates"
+    android:versionCode="1"
+    android:versionName="1">
+    <uses-sdk android:minSdkVersion="20" android:targetSdkVersion="20" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="MOTOACTV Updates" android:allowBackup="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity android:name=".Updates" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
