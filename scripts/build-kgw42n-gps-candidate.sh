@@ -33,4 +33,8 @@ print(boot('edit', base, recovery, '--put', f'{board}={candidate_board}',
 if boot('cat', recovery, board) != new or boot('cat', recovery, 'init.actv-gps.rc') != pathlib.Path(gps).read_bytes():
     sys.exit('recovery readback mismatch')
 PY
-bash "$ACTV_ROOT/scripts/transplant.sh" "$SYS" "$ACTV_ROOT/transplant/kgw42n/gps.debugfs" "$OUT/system.img" "$STOCK"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+"$PY" "$ACTV_ROOT/scripts/ext4.py" extract "$(hostpath "$STOCK")" lib/libgki.so "$(hostpath "$TMP/stock.so")"
+"$PY" "$ACTV_ROOT/scripts/restore-gki-relocs.py" "$(hostpath "$TMP/stock.so")" "$(hostpath "$TMP/libgki.so")"
+bash "$ACTV_ROOT/scripts/transplant.sh" "$SYS" "$ACTV_ROOT/transplant/kgw42n/gps.debugfs" "$OUT/system.img" "$STOCK" "$TMP"
