@@ -1,7 +1,9 @@
 # KGW42N GPS and ANT+ acceptance
 
-GPS and ANT+ are required for the W.1 release. Audio and FM are not in its release scope.
-Neither GPS nor ANT+ is accepted yet. The stock receiver and ANT radio are separate paths.
+This is a historical GPS/ANT+ experiment, not the W.1 release configuration. Keep standalone
+GPS and ANT+ off in W.1 and do not merge this overlay into its release. Preserve the tests
+and hardware findings for a Wear version that officially supports the feature and passes on
+MOTOACTV. The stock receiver and ANT radio are separate paths; neither is accepted here.
 
 ## GPS prototype
 
