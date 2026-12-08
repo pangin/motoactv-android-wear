@@ -337,3 +337,62 @@ without changing hostname or certificate validation, keeping the display
 awake, or logging release contents, URLs, IP addresses or account data.
 A screen-on flag by itself does not establish that the activity is visible
 over the Wear dream; compare it with the watch's focused window.
+
+### Observed DNS failure and exact-image comparison
+
+The instrumented updater itself was confirmed running. After the proxy
+first reported connected at about 118 s, the immediate pre-launch recheck
+no longer confirmed it. Android still displayed the updater. Its trace
+reported request start, then a DNS unresolved error with UnknownHostException
+and GaiException, followed by a terminal DNS error. No TCP connection,
+TLS handshake or HTTP response was verified for that request. The app
+logged a result callback before its window regained focus. The updater
+later had focus, but neither a result screenshot nor the physical Settings
+row was verified on this run.
+
+The exact compact updater system and the previously DNS/HTTPS-working
+lean image have byte-identical ClockworkProxy executables with the UDP
+iovec correction, hosts, platform permissions and build properties.
+Their recovery ramdisks both import the DNS relay and contain the same
+relay init definition, startup script and executable. Both kernels
+enable IFB, netfilter, NAT and IPv4 redirect. Embedded kernel configuration
+differences concern swap/zram/LZO, not these DNS transport capabilities.
+The stock recovery slot and both original staged systems were verified
+after rollback. This rules out those components being absent from the
+image but does not verify relay configuration or routing at runtime.
+
+The following readiness check requires two consecutive companion proxy
+observations, a bounded Android system-resolver lookup of the existing
+GitHub hostname, and another proxy check before launching. It does not
+pin an IP address or change the resolver or TLS. It records only relay
+state, number of loopback sockets, redirect counters and categorized
+nameserver hints if needed. The first attempt stopped before any boot or
+write at 38 C after backup verification, above the 37 C entry threshold.
+
+The cooldown recheck passed at 37 C and reused the same checksum-matching
+Wear data backup. The experimental recovery again failed to verify GitHub
+name resolution by about 202 s, even after multiple consecutive watch proxy
+connected samples. No request was launched. The compound relay-counter
+probe required awk, which does not exist on the exact system, so this was
+not a runtime relay conclusion.
+
+A second candidate used the earlier working lean recovery with exactly one
+ramdisk change: the path of the read-only system image. It retained the
+original 420-second guard. The unchanged compact test system added only the
+checker APK and the Settings action patch to the lean system. This test
+showed the relay running, both expected loopback sockets bound, and its
+chain present. Redirect packet counts were not verified. The watch proxy
+repeatedly reported connected, but the phone WearableService did not report
+a current Bluetooth Classic peer session in our observed window. The
+Android resolver explicitly reported unknown host at approximately
+118 and 154 s, and later probes timed out. No GitHub request was made
+and the same readiness gate expired at about 202 s. This result also
+reproduces without the experimental zram kernel.
+
+Earlier good lean boots used a post-reboot phone peer-session observation,
+with the peer connected by about 172 s and HTTPS returning 200 by 185 s.
+That is stronger evidence than watch proxy status alone. The next
+functional check should use the existing paired phone with its Wear app
+available and confirm a current phone peer, then proceed with default
+resolution, the GitHub response and the physical Settings route. Do not
+weaken trust or reset pairing to manufacture a passing result.
