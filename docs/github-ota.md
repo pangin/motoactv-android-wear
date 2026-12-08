@@ -494,7 +494,7 @@ This is end-to-end evidence for the watch's secure Releases lookup and its
 empty-list result, independent of the shell DNS probe. It does not verify
 the physical Settings tap, a positive release listing on GitHub, fresh
 first pairing, or downloading and installing firmware.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           
+
 ### Physical Settings path follow-up
 
 Three bounded runs used the original 420-second safeguard. One could
@@ -518,3 +518,24 @@ The offline gesture review checks the actual foreground after a host
 input timeout, without repeating the tap. The prior direct GitHub
 HTTP 200 remains valid, but does not count as a pass for Settings >
 About > System updates.
+
+### On-watch Settings-to-GitHub acceptance (2026-12-09 KST)
+
+A single run used the exact verified checker APK and the original
+420-second recovery watchdog, with a 300-second host observation cap.
+The host verified a fresh 512 MiB Wear data backup before flashing.
+Nexus app data, pairing and Bluetooth settings were left unchanged.
+
+| Elapsed | Verified on hardware |
+| --- | --- |
+| +114.03 s | A normal Settings tap opened About; foreground and screenshot identified MOTOACTV on 4.4W.1. |
+| +135.70 s | A fresh current Nexus Wear peer first appeared. |
+| +159.92 s | The visible System updates row in the stock About menu was tapped once. |
+| +162.22 s | The checker was confirmed in the foreground, via the menu only. |
+| +166.91 s | Its scoped TLS fallback verified GitHub HTTP 200 and classified the feed as empty after the platform trust-anchor error. |
+| +167.30 s | The updater screen visibly reported "No published releases found." Rollback started immediately. |
+| +273.56 s | Stock 2.3.4 boot and the exact original recovery slot, lean system and staging hashes were verified (33 C). |
+
+This passes on-watch discovery through the normal Settings path, with
+no direct activity launch. It does not test a nonempty published feed,
+fresh pairing, firmware download or installation.
