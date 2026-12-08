@@ -192,3 +192,30 @@ watch face to appear. Wake the screen with a button if necessary. Open
 Settings, About and System updates from the UI. Record the foreground
 activity and then the checker result along with watch time and proxy state.
 This sequence needs no change to the global stay-awake setting.
+
+### Visual menu trial on 2026-12-08 KST
+
+The same images booted with the retained Wear data. ActivityManager reported
+the home activity displayed, and a screen capture at about 57 seconds of
+uptime showed the analog watch face. The test opened the stock Settings
+activity over ADB. A capture after a wake input showed its Korean brightness
+and ambient-screen rows. After a scroll input, the next capture showed the
+watch face again. A subsequent wake input returned, but collecting the
+screen exceeded the host timeout. The trial ended before the About or System
+updates row was activated. The checker activity, proxy and HTTP result
+remain unverified for this trial.
+
+Between 103.36 and 126.16 seconds of watch uptime, the CPU spent 99.3% of
+its accounted time busy and 0.7% in iowait. Used swap rose from 704 to
+7,220 KiB. The kernel counted 1,570 additional pages swapped in, 1,900
+swapped out and 114 additional allocation stalls. The battery remained at
+34 °C in those two samples. All 39 cache samples showed 0 KiB used. These
+counters identify CPU saturation and memory reclaim during the delay.
+Attribution to a specific process or to the menu inputs requires additional
+evidence.
+
+Stock 2.3.4 booted after the stop. The full recovery slot, the staged
+candidate and the existing Wear system image matched their pretrial
+checksums. The next test can use a physical tap on the watch and the
+ActivityManager and ActvUpdates logs to observe the route without injecting
+UI events or requesting screen captures.
