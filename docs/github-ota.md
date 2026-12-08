@@ -219,3 +219,32 @@ candidate and the existing Wear system image matched their pretrial
 checksums. The next test can use a physical tap on the watch and the
 ActivityManager and ActvUpdates logs to observe the route without injecting
 UI events or requesting screen captures.
+
+### Input-free boot observation on 2026-12-08 KST
+
+Before this trial, the retained Wear data had changed since the last test. A fresh
+512 MiB readback was saved and matched the watch source. The existing recovery slot,
+the baseline system image, and the staged candidate matched their expected checksums.
+This trial used the already-staged candidate, not the later TLS guard APK.
+
+The watch reported boot complete at 45.50 seconds; the watch clock differed from
+the PC by about 2–3 seconds and the battery sensor reported 35 °C. No screen capture,
+input event, Settings activity or updater activity was requested. From 81.55 to
+273.72 seconds every 12-second sample showed 96.2–100.0% CPU busy. Allocation stalls
+increased by 78 across 17 intervals, including several samples with no increase.
+Thus the high CPU usage also reproduces without interacting with the UI or starting
+the GitHub request; neither the OTA activity nor memory reclaim alone is established
+as the cause.
+
+One bounded `top` snapshot after the 177.63-second sample reported user 47%, system
+52%, and iowait 0%; the first three entries were system_server 15%, Play Services 8%,
+and Bluetooth 5%. This is a point observation, not attribution to a specific
+process, thread, driver or patch. The next performance diagnostic should compare
+lightweight process/kernel counters before and during a busy interval without
+adding more UI inspection.
+
+The run did not reach the sustained-low-load gate, so the update intent was not
+opened and the proxy and TLS status are unknown. The watch was normally rebooted
+after the 273.72-second sample. Stock 2.3.4 returned and the full recovery slot,
+candidate system and original Wear system checksums again matched. The Nexus app
+and pairing settings were not changed. This is not release readiness evidence.
