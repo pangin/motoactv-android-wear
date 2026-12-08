@@ -149,9 +149,7 @@ public final class Updates extends Activity {
                     }
                     Log.i("ActvUpdates", "terminal release-found");
                     int current = installed();
-                    String tag = Releases.tag(latest);
-                    if (current == 0) return "Update available\n" + tag + "\nReview on PC.";
-                    if (latest > current) return "Update available\n" + tag + "\nReview on PC.";
+                    if (latest > current) return Releases.releaseOffer(latest, current);
                     if (latest == current) {
                         return stockText("system_update_no_update_content_text", "System is up to date.");
                     }

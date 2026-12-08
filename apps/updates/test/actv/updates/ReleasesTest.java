@@ -22,6 +22,8 @@ public final class ReleasesTest {
         eq(Releases.number("motoactv-w1-1"), 1);
         eq(Releases.number("motoactv-w1-999999"), 999999);
         eq(Releases.tag(200), "motoactv-w1-200");
+        eq(Releases.releaseOffer(12, 0), "Published W.1 release\nmotoactv-w1-12\nReview on PC.");
+        eq(Releases.releaseOffer(12, 11), "Update available\nmotoactv-w1-12\nReview on PC.");
         for (String bad : new String[] {"motoactv-w2-999", "motoactv-w1-0", "motoactv-w1-01",
                 "motoactv-w1-9999999", "motoactv-w1-2-rc1", "https://x", "motoactv-w1-2\n"}) {
             eq(Releases.number(bad), 0);

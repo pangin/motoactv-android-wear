@@ -27,6 +27,11 @@ final class Releases {
         return "motoactv-w1-" + number;
     }
 
+    static String releaseOffer(int latest, int current) {
+        String heading = current == 0 ? "Published W.1 release" : "Update available";
+        return heading + "\n" + tag(latest) + "\nReview on PC.";
+    }
+
     static int stable(Object tag, Object draft, Object prerelease, Object publishedAt) {
         return Boolean.FALSE.equals(draft) && Boolean.FALSE.equals(prerelease)
             && publishedAt instanceof String && !((String) publishedAt).isEmpty() ? number(tag) : 0;
