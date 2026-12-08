@@ -10,6 +10,7 @@ import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.Date;
 import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
@@ -24,6 +25,15 @@ public final class GitHubTrustTest {
         SSLHandshakeException e = new SSLHandshakeException("test handshake");
         e.initCause(cause);
         return e;
+    }
+
+    private static SSLSession session(String protocol) {
+        return (SSLSession) java.lang.reflect.Proxy.newProxyInstance(
+            GitHubTrustTest.class.getClassLoader(), new Class<?>[]{SSLSession.class},
+            (proxy, method, args) -> {
+                if ("getProtocol".equals(method.getName())) return protocol;
+                throw new AssertionError("Unexpected SSLSession call");
+            });
     }
 
     public static void main(String[] args) throws Exception {
@@ -54,9 +64,14 @@ public final class GitHubTrustTest {
         }) {
             check(!GitHubTrust.missingStockAnchor(handshake(bad)));
         }
-        check(GitHubTrust.scopedHostnameVerifier((host, session) -> true).verify("api.github.com", null));
-        check(!GitHubTrust.scopedHostnameVerifier((host, session) -> true).verify("github.com", null));
-        check(!GitHubTrust.scopedHostnameVerifier((host, session) -> false).verify("api.github.com", null));
+        SSLSession tls12 = session("TLSv1.2");
+        check(GitHubTrust.scopedHostnameVerifier((host, session) -> true).verify("api.github.com", tls12));
+        check(!GitHubTrust.scopedHostnameVerifier((host, session) -> true).verify("github.com", tls12));
+        check(!GitHubTrust.scopedHostnameVerifier((host, session) -> false).verify("api.github.com", tls12));
+        for (String bad : new String[] {"SSLv3", "TLSv1", "TLSv1.1", "NONE"}) {
+            check(!GitHubTrust.scopedHostnameVerifier((host, session) -> true).verify("api.github.com", session(bad)));
+        }
+        check(!GitHubTrust.scopedHostnameVerifier((host, session) -> true).verify("api.github.com", null));
 
         X509Certificate real = GitHubTrust.approvedRoot();
         try {

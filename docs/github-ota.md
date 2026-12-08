@@ -100,7 +100,7 @@ KitKat uses its stock certificate trust and hostname verifier first, with TLS 1.
 only on this request. If Conscrypt reports the exact missing-trust-anchor certificate path
 error, the app retries **only** the literal `api.github.com` Releases URL once. The retry
 uses an in-memory trust store with one reviewed Sectigo E46 root and the normal PKIX
-certificate validation. The original hostname verifier still has to approve
+certificate validation. Both paths require a negotiated TLS 1.2 session before HTTP, and the original hostname verifier has to approve
 `api.github.com`. No redirects, HTTP, relaxed identity checks, global CA changes, or
 accept-all trust manager are used. Other TLS failures do not trigger the retry.
 
@@ -132,7 +132,7 @@ transport or launcher. Test network success, offline failure and a published W.1
 on an actual W.1 watch before declaring the feature fully verified.
 
 For a live TLS failure, ActvUpdates logs the stock, fallback setup, or fallback handshake
-phase and exception class chain only. It does not log server messages, payloads, identifiers,
+phase and exception class chain only. A successful reply logs only the trust path and HTTP 200 after parsing the feed. It does not log server messages, payloads, identifiers,
 or stack traces. A Settings route change does not itself resolve the device's TLS error.
 
 

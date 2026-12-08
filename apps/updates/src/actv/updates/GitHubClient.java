@@ -62,7 +62,7 @@ final class GitHubClient {
         try {
             SSLSocketFactory delegate = fallback == null ? connection.getSSLSocketFactory() : fallback;
             connection.setSSLSocketFactory(new Tls12(delegate));
-            if (fallback != null) connection.setHostnameVerifier(GitHubTrust.scopedHostnameVerifier());
+            connection.setHostnameVerifier(GitHubTrust.scopedHostnameVerifier());
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
             connection.setConnectTimeout(timeout);
@@ -74,7 +74,10 @@ final class GitHubClient {
             if (code != 200) throw new IOException("GitHub HTTP " + code);
             if (connection.getContentLength() > Releases.MAX_BYTES) throw new IOException("Response too large");
             try (InputStream stream = connection.getInputStream()) {
-                return latestFromJson(Releases.read(stream, Releases.MAX_BYTES, deadline));
+                int latest = latestFromJson(Releases.read(stream, Releases.MAX_BYTES, deadline));
+                android.util.Log.i("ActvUpdates", fallback == null
+                        ? "stock HTTP 200 feed verified" : "fallback HTTP 200 feed verified");
+                return latest;
             }
         } finally {
             connection.disconnect();

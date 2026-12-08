@@ -51,7 +51,8 @@ final class GitHubTrust {
     }
 
     static HostnameVerifier scopedHostnameVerifier(HostnameVerifier platform) {
-        return (host, session) -> HOST.equals(host) && platform.verify(host, session);
+        return (host, session) -> HOST.equals(host) && session != null
+                && "TLSv1.2".equals(session.getProtocol()) && platform.verify(host, session);
     }
 
     static boolean missingStockAnchor(SSLHandshakeException error) {
