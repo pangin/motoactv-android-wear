@@ -380,8 +380,8 @@ A second candidate used the earlier working lean recovery with exactly one
 ramdisk change: the path of the read-only system image. It retained the
 original 420-second guard. The unchanged compact test system added only the
 checker APK and the Settings action patch to the lean system. This test
-showed the relay running, both expected loopback sockets bound, and its
-chain present. Redirect packet counts were not verified. The watch proxy
+showed the relay running and both expected loopback sockets bound. The
+iptables chain and redirect packet counts were not verified. The watch proxy
 repeatedly reported connected, but the phone WearableService did not report
 a current Bluetooth Classic peer session in our observed window. The
 Android resolver explicitly reported unknown host at approximately
@@ -396,3 +396,24 @@ functional check should use the existing paired phone with its Wear app
 available and confirm a current phone peer, then proceed with default
 resolution, the GitHub response and the physical Settings route. Do not
 weaken trust or reset pairing to manufacture a passing result.
+
+A final lean run opened the existing Wear OS app on the unlocked phone.
+The app showed the saved MOTOACTV entry trying to connect and remained
+resumed throughout the observations. Even so, WearableService did not
+report a current Bluetooth Classic peer through about 202 s. The watch
+reported its proxy connected on that sample, and the DNS relay was
+running with both loopback sockets, but the resolver explicitly returned
+unknown host near 142, 190 and 202 s. No GitHub request was launched
+during the gate. This rules out a closed Wear app as the sole explanation
+and does not establish a missing iptables rule, a TLS error, or a need
+to erase the bond.
+
+Restarting only the existing Wear OS app on the unlocked phone produced a
+new process and a resumed activity; it did not reset the bond or app data.
+The same lean image then again showed no current phone peer even while the
+watch proxy reported connected and both relay sockets were bound. The
+resolver returned unknown host on connected samples including about 189 s.
+The watch proxy disconnected again around 201 s and the bounded test ended
+without launching the checker. The app restart is not a fix for this
+observed condition. The working GitHub response and physical menu route
+remain release blockers.
