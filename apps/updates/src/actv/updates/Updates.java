@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -30,6 +32,7 @@ public final class Updates extends Activity {
     private TextView status;
     private AsyncTask<Void, Void, String> request;
     private boolean eligible;
+    private int focusEvents;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -135,6 +138,7 @@ public final class Updates extends Activity {
             @Override protected String doInBackground(Void... unused) {
                 try {
                     int latest = GitHubClient.latest();
+                    Log.i("ActvUpdates", latest == 0 ? "terminal empty-feed" : "terminal release-found");
                     if (latest == 0) return "No W.1 release published yet.";
                     int current = installed();
                     String tag = Releases.tag(latest);
@@ -145,19 +149,34 @@ public final class Updates extends Activity {
                     }
                     return "Installed build is newer. No downgrade.";
                 } catch (SSLException error) {
+                    Log.i("ActvUpdates", "terminal tls");
                     return "GitHub TLS unavailable. Try again or check on PC.";
                 } catch (GitHubClient.InvalidFeed error) {
+                    Log.i("ActvUpdates", "terminal feed");
                     return "GitHub response not understood.";
                 } catch (IOException error) {
+                    Log.i("ActvUpdates", "terminal io " + RequestDiagnostics.category(error, false));
                     return "Couldn't check for updates. Check the phone link.";
                 }
             }
             @Override protected void onPostExecute(String message) {
                 request = null;
                 showResult(message);
+                noteScreen("result", hasWindowFocus());
             }
         };
         request.execute();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (eligible && focusEvents++ < 6) noteScreen("focus", focused);
+    }
+
+    private void noteScreen(String event, boolean focused) {
+        PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+        Log.i("ActvUpdates", "activity " + event + " focus=" + focused
+                + " screen=" + (power == null ? "unknown" : Boolean.toString(power.isScreenOn())));
     }
 
     private static int installed() {

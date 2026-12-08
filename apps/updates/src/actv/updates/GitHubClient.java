@@ -4,9 +4,11 @@ import android.util.JsonReader;
 import android.util.JsonToken;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.StringReader;
 import java.net.InetAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
@@ -54,12 +56,14 @@ final class GitHubClient {
     private static int fetch(URL url, SSLSocketFactory fallback, long deadline) throws IOException {
         if (!GitHubTrust.approvedEndpoint(url)) throw new SSLException("Unexpected update endpoint");
         long remaining = deadline - System.nanoTime();
-        if (remaining <= 0 || Thread.currentThread().isInterrupted()) {
-            throw new IOException("Request timed out");
-        }
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Request interrupted");
+        if (remaining <= 0) throw new SocketTimeoutException("Request timed out");
         int timeout = (int) Math.max(1, Math.min(7000, TimeUnit.NANOSECONDS.toMillis(remaining)));
         HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
+        final String path = fallback == null ? "stock" : "fallback";
+        boolean headers = false;
         try {
+            android.util.Log.i("ActvUpdates", path + " request start");
             SSLSocketFactory delegate = fallback == null ? connection.getSSLSocketFactory() : fallback;
             connection.setSSLSocketFactory(new Tls12(delegate));
             connection.setHostnameVerifier(GitHubTrust.scopedHostnameVerifier());
@@ -71,6 +75,8 @@ final class GitHubClient {
             connection.setRequestProperty("User-Agent", "MOTOACTV-W1-Updates/1");
             connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
             int code = connection.getResponseCode();
+            headers = code >= 100 && code <= 599;
+            if (headers) android.util.Log.i("ActvUpdates", path + " HTTP status " + code);
             if (code != 200) throw new IOException("GitHub HTTP " + code);
             if (connection.getContentLength() > Releases.MAX_BYTES) throw new IOException("Response too large");
             try (InputStream stream = connection.getInputStream()) {
@@ -79,6 +85,9 @@ final class GitHubClient {
                         ? "stock HTTP 200 feed verified" : "fallback HTTP 200 feed verified");
                 return latest;
             }
+        } catch (IOException error) {
+            logTls(path + " request failure " + RequestDiagnostics.category(error, headers), error);
+            throw error;
         } finally {
             connection.disconnect();
         }

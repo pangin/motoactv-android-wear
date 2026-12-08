@@ -36,8 +36,9 @@ final class Releases {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
         while (true) {
-            if (Thread.currentThread().isInterrupted() || System.nanoTime() - deadlineNanos >= 0) {
-                throw new IOException("Request timed out");
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Request interrupted");
+            if (System.nanoTime() - deadlineNanos >= 0) {
+                throw new java.net.SocketTimeoutException("Request timed out");
             }
             int count = stream.read(buffer);
             if (count < 0) break;
