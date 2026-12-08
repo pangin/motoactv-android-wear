@@ -18,7 +18,17 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 final class GitHubClient {
-    static int latest() throws IOException {
+    static final class Feed {
+        final int count;
+        final int latest;
+
+        Feed(int count, int latest) {
+            this.count = count;
+            this.latest = latest;
+        }
+    }
+
+    static Feed latest() throws IOException {
         URL url = new URL(Releases.API);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         try {
@@ -53,7 +63,7 @@ final class GitHubClient {
         android.util.Log.w("ActvUpdates", classes.toString());
     }
 
-    private static int fetch(URL url, SSLSocketFactory fallback, long deadline) throws IOException {
+    private static Feed fetch(URL url, SSLSocketFactory fallback, long deadline) throws IOException {
         if (!GitHubTrust.approvedEndpoint(url)) throw new SSLException("Unexpected update endpoint");
         long remaining = deadline - System.nanoTime();
         if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Request interrupted");
@@ -80,13 +90,14 @@ final class GitHubClient {
             if (code != 200) throw new IOException("GitHub HTTP " + code);
             if (connection.getContentLength() > Releases.MAX_BYTES) throw new IOException("Response too large");
             try (InputStream stream = connection.getInputStream()) {
-                int latest = latestFromJson(Releases.read(stream, Releases.MAX_BYTES, deadline));
+                Feed page = latestFromJson(Releases.read(stream, Releases.MAX_BYTES, deadline));
                 android.util.Log.i("ActvUpdates", fallback == null
                         ? "stock HTTP 200 feed verified" : "fallback HTTP 200 feed verified");
-                return latest;
+                return page;
             }
         } catch (IOException error) {
             logTls(path + " request failure " + RequestDiagnostics.category(error, headers), error);
+            if (headers && !(error instanceof InvalidFeed)) throw new RequestDiagnostics.ResponseFailure(error);
             throw error;
         } finally {
             connection.disconnect();
@@ -97,7 +108,7 @@ final class GitHubClient {
         InvalidFeed() { super("Unexpected release response"); }
     }
 
-    static int latestFromJson(String input) throws IOException {
+    static Feed latestFromJson(String input) throws IOException {
         try (JsonReader reader = new JsonReader(new StringReader(input))) {
             int latest = 0;
             int count = 0;
@@ -145,7 +156,7 @@ final class GitHubClient {
             }
             reader.endArray();
             if (reader.peek() != JsonToken.END_DOCUMENT) throw new InvalidFeed();
-            return latest;
+            return new Feed(count, latest);
         } catch (IOException | IllegalStateException badJson) {
             throw new InvalidFeed();
         }

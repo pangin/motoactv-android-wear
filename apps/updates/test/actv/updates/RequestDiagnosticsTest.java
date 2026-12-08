@@ -25,6 +25,8 @@ public final class RequestDiagnosticsTest {
         expect("request interrupted", new InterruptedIOException(), false);
         expect("request error", new IOException(), false);
         expect("http timeout", new SocketTimeoutException(), true);
+        expect("http timeout", new RequestDiagnostics.ResponseFailure(new SocketTimeoutException()), false);
+        expect("http error", new RequestDiagnostics.ResponseFailure(new IOException("private response")), false);
         expect("http error", new IOException(), true);
         expect("http interrupted", new InterruptedIOException(), true);
         expect("http invalid-feed", new GitHubClient.InvalidFeed(), true);

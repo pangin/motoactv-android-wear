@@ -137,9 +137,17 @@ public final class Updates extends Activity {
         request = new AsyncTask<Void, Void, String>() {
             @Override protected String doInBackground(Void... unused) {
                 try {
-                    int latest = GitHubClient.latest();
-                    Log.i("ActvUpdates", latest == 0 ? "terminal empty-feed" : "terminal release-found");
-                    if (latest == 0) return "No W.1 release published yet.";
+                    GitHubClient.Feed page = GitHubClient.latest();
+                    if (page.count == 0) {
+                        Log.i("ActvUpdates", "terminal empty-feed");
+                        return "No published releases found.";
+                    }
+                    int latest = page.latest;
+                    if (latest == 0) {
+                        Log.i("ActvUpdates", "terminal no-matching-release");
+                        return "No stable W.1 release on this page.";
+                    }
+                    Log.i("ActvUpdates", "terminal release-found");
                     int current = installed();
                     String tag = Releases.tag(latest);
                     if (current == 0) return "Update available\n" + tag + "\nReview on PC.";
@@ -156,7 +164,9 @@ public final class Updates extends Activity {
                     return "GitHub response not understood.";
                 } catch (IOException error) {
                     Log.i("ActvUpdates", "terminal io " + RequestDiagnostics.category(error, false));
-                    return "Couldn't check for updates. Check the phone link.";
+                    return error instanceof RequestDiagnostics.ResponseFailure
+                            ? "Couldn't read the GitHub Releases response."
+                            : "Couldn't check for updates. Check the phone link.";
                 }
             }
             @Override protected void onPostExecute(String message) {

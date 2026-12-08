@@ -1,6 +1,7 @@
 package actv.updates;
 
 import java.io.InterruptedIOException;
+import java.io.IOException;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
@@ -9,7 +10,17 @@ import javax.net.ssl.SSLException;
 
 /** Classify bounded, local observations; never print exception messages or network data. */
 final class RequestDiagnostics {
+    static final class ResponseFailure extends IOException {
+        final String category;
+
+        ResponseFailure(IOException cause) {
+            super("GitHub response failed", cause);
+            category = category(cause, true);
+        }
+    }
+
     static String category(Throwable error, boolean receivedHeaders) {
+        if (error instanceof ResponseFailure) return ((ResponseFailure) error).category;
         boolean tls = false;
         boolean tcp = false;
         boolean timeout = false;
