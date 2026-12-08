@@ -417,3 +417,80 @@ The watch proxy disconnected again around 201 s and the bounded test ended
 without launching the checker. The app restart is not a fix for this
 observed condition. The working GitHub response and physical menu route
 remain release blockers.
+
+### Five-minute lean trial on 2026-12-08 KST
+
+The device trial used the existing lean recovery (SHA-256
+`6b595ef361e2275f02aaac3ed0d1df62ff48b128a44d86769460ea2561ed0e1b`)
+with its 420-second slotguard and compact updater system (SHA-256
+`14beee209af7f7f3b5a448e435e47f5059ad2fe9ad8eb4bf3bfd59f002dd5132`).
+On stock 2.3.4, the full recovery slot, original Wear system image and
+temporary system image matched their reference hashes. A 512 MiB backup
+matched the current Wear data image. Its package database located the
+checker at `/system/app/ActvUpdates.apk`. The Nexus ran Wear OS 2.66.
+
+**PC verification.** An anonymous HTTPS request to the same GitHub Releases
+URL returned HTTP 200 and an empty array. Independent source review found
+two reporting issues. Commit `798ab6e` distinguishes an empty array from
+a nonempty page with no eligible W.1 release, and preserves the HTTP stage
+when a response-body read fails. The follow-up review covered both fixes.
+The release, trust, request-diagnostics and KitKat JSON tests passed, along
+with all eight signature-verifier tests. The updated APK payload built on
+the PC with the same manifest as the installed candidate. The watch trial
+used the earlier, verified checker APK (SHA-256
+`3b644238af80d27663102cc2014a81861dee92ac454faf3c86568ea233b83bc6`).
+
+**Watch and Nexus.** The recovery boot request at 21:42:00 KST starts the
+elapsed times below. The Nexus had no current Wear peer before boot.
+
+| Elapsed | Observation |
+| --- | --- |
+| +152 s | Start time of the Bluetooth Classic session in the Nexus WearableService history. The first live `Current: … [BTC]` sample arrived at +157.5 s. The completed record showed 185 writes and 170 reads over 2 min 33 s. |
+| Between +170 and +215 s | During that session the watch command `/system/bin/ping -c 1 -w 2 -W 1 api.github.com` printed `ping: icmp open socket: Operation not permitted`. The harness classified this as inconclusive. The exact time of this separately inspected output was not recorded. |
+| +297 s | Last live sample of the current phone session. The harness had not opened Settings or launched the checker. |
+| +300 s | Rollback started. Stock 2.3.4, the entire recovery slot, the original Wear system image and the original temporary system file were verified by +405 s. Final battery temperature was 34 °C. |
+
+**DNS evidence.** Independent inspection of the installed ping binary
+(SHA-256 `afbfa1ab0cbcffd56a9b605c5e7c41f787161db6b3aa847ce94399aa4787fda6`)
+showed that an ICMP socket error is saved before hostname resolution.
+For a nonnumeric host, the call to Bionic `gethostbyname` at `0x16de`
+exits on a null result. Only the successful path can reach the saved-error
+message at `0x1934`. The observed output therefore verifies a shell resolver
+result for the Releases host. It does not identify the upstream DNS server.
+The auxiliary Java probe aborted before reporting a result.
+
+For the next menu trial, run `python scripts/check-w1-ota-dns.py --serial WATCH_SERIAL`
+as soon as the Nexus has a current Wear session. It recognizes the saved
+socket error only for the verified KGW42N binary. Continue to the Settings
+row immediately on `resolved`. The host regression tests cover the captured
+line and rejection of the same line from another binary. Live execution of
+the revised check and a menu-initiated watch HTTP response are still pending.
+This run provided no watch-side TLS, download or installation result.
+
+### Watch GitHub response verified on 2026-12-08 KST
+
+The follow-up used the same known lean recovery with its original
+420-second guard and the newly built checker from 798ab6e. The compact
+candidate differed from the prior strict test image only in that APK;
+the filesystem check and complete file inventory passed. Stock readback
+verified the original recovery and both system files plus a fresh
+512 MiB Wear-data backup. The Nexus app data and pairing were not changed.
+
+The Nexus showed a fresh current Wear session at +106.48 s from the
+recovery reboot request. The exact on-watch APK matched the local build.
+The Settings screen was tried first, but the About row was not
+identified by the bounded UI probe, so the System updates row was not
+tapped. The direct activity launch used only for this triage was accepted
+at +137.76 s. The watch then recorded:
+
+- +142.31 s: platform trust rejected the chain with a missing trust
+  anchor, a certificate-path validation failure.
+- +144.42 s: the scoped fallback began against the approved GitHub
+  endpoint without disabling hostname or certificate validation.
+- +146.56 s: the watch received HTTP 200, verified the feed and reported
+  the empty release list. The result callback ran with focus and screen on.
+
+This is end-to-end evidence for the watch's secure Releases lookup and its
+empty-list result, independent of the shell DNS probe. It does not verify
+the physical Settings tap, a positive release listing on GitHub, fresh
+first pairing, or downloading and installing firmware.
