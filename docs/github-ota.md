@@ -153,3 +153,42 @@ a result. No TLS phase log was obtained. Do not infer a TLS cause from
 this run; previous on-device TLS failure remains unresolved. Before any
 new trial, check for and remove only the temporary actv.updates package
 if it remains on the Wear data image.
+
+### Timed menu trial on 2026-12-08 KST
+
+On the PC, `ReleasesTest`, `GitHubTrustTest`, the KitKat `FeedTest` and all
+eight release-signature verifier tests passed. The boot trial used the compact
+system image (SHA-256 `53dbfdfd11555233ff21f372287922ca90a6d4c2cac57c401b71161ac009f2e3`)
+and the diagnostic recovery image (SHA-256
+`3d723fb7e97a192e4b12489452eae658520321fabd42c48b24d3441728e8dd05`).
+This recovery included the experimental 16 MiB cache limit, 781 MiB zram and
+a 630-second slotguard. The staged system and the 512 MiB Wear data backup
+matched their respective watch files before boot.
+
+The watch reported `sys.boot_completed=1` at 42.4 seconds of uptime. That
+sample took 0.17 seconds and showed 33 °C, 75,044 KiB free memory and 752 KiB
+used swap. CPU iowait was 4.8% over the preceding sample interval. The next
+test command, `settings get global stay_on_while_plugged_in`, exceeded its
+eight-second host timeout. This was a screen-management step in the test
+harness. The menu tap, activity launch, Wear proxy state and Releases request
+were all unobserved in this boot. The timeout does not establish a TLS,
+storage or memory fault.
+
+Read-only comparison of the pre- and post-trial Wear data copies found
+identical ANR traces and native tombstones. Android DropBox recorded two
+`system_server_wtf` reports at network service startup. Both reached
+`NetworkManagementService.setFirewallEnabled`, one from
+`prepareNativeDaemon` and one through `updateLockdownVpn`. The pretrial
+copy already contained 13 reports along each path. Their contribution to
+the settings timeout is unknown.
+
+The watch returned to stock 2.3.4. The full recovery-slot checksum and the
+existing Wear system image checksum matched their pretrial values. In the
+earlier 9-minute 48-second cache observation, all 161 samples showed 0 KiB
+used on `/cache`; the effect of the limit on stalls is still unverified.
+
+For the next menu test, collect the lightweight counters and wait for the
+watch face to appear. Wake the screen with a button if necessary. Open
+Settings, About and System updates from the UI. Record the foreground
+activity and then the checker result along with watch time and proxy state.
+This sequence needs no change to the global stay-awake setting.
