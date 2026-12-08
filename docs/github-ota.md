@@ -494,3 +494,27 @@ This is end-to-end evidence for the watch's secure Releases lookup and its
 empty-list result, independent of the shell DNS probe. It does not verify
 the physical Settings tap, a positive release listing on GitHub, fresh
 first pairing, or downloading and installing firmware.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           
+### Physical Settings path follow-up
+
+Three bounded runs used the original 420-second safeguard. One could
+not confirm Settings after an early launch timeout. Another saw a new
+Nexus Wear session only at +291.94 s; the stock Settings launch was
+accepted, but the 300-second observation ended before the menu opened.
+
+The third run tested the menu independently of peer timing. At +95.45 s
+a fresh current Nexus session was present and the exact checker APK
+matched. Stock Settings was visibly in the foreground by +101.67 s.
+At +112.75 s the Korean About row was visible. The host input command
+timed out before any About transition or System updates tap was
+confirmed. The harness logged a tap only after successful host command
+completion, so it cannot distinguish delivered input from input that
+never reached the watch. No direct checker was launched and no HTTP
+result was observed in this run. Exact stock 2.3.4 rollback and
+original recovery, baseline system and staging hashes were verified
+at +222.47 s (36 C on stock).
+
+The offline gesture review checks the actual foreground after a host
+input timeout, without repeating the tap. The prior direct GitHub
+HTTP 200 remains valid, but does not count as a pass for Settings >
+About > System updates.
