@@ -248,3 +248,41 @@ opened and the proxy and TLS status are unknown. The watch was normally rebooted
 after the 273.72-second sample. Stock 2.3.4 returned and the full recovery slot,
 candidate system and original Wear system checksums again matched. The Nexus app
 and pairing settings were not changed. This is not release readiness evidence.
+
+### OTA-free control comparison on 2026-12-08 KST
+
+We compared the input-free OTA boot above to a new lean control. The recovery
+images have a byte-identical kernel and the same ramdisk entries and settings
+except which image is mounted read-only at /system. Both used the configured
+781 MiB zram target, 16 MiB cache limit and 630-second rollback guard. The
+control used the existing lean image and required no new system image on the
+watch. The OTA arm is the earlier run of the exact staged image as read back
+from the watch, not a test of the later TLS-guard build.
+
+The ext4 inventories agree on regular-file hashes, symlink targets, UID, GID,
+mode and inode flags except for the added ActvUpdates.apk and the 10 changed
+bytes in ClockworkSettings.odex. The staged OTA image is a compact ext4 image
+(190,156,800 bytes versus 268,435,456), so the filesystem geometry differs.
+The runs were sequential; a freshly verified 512 MiB Wear data backup was
+taken for the control rather than restoring an older snapshot over user data.
+
+| No-input boot | Boot complete seen at | CPU busy, uptime 85 to <173 s | Allocation stalls in reported intervals |
+| --- | ---: | ---: | ---: |
+| Lean, no OTA app or menu redirect | 43.62 s | 96.2-100.0%, median 97.2%, 7 samples | 108 |
+| Existing OTA overlay | 45.50 s | 97.3-100.0%, median 99.8%, 7 samples | 70 |
+
+The lean control briefly dropped to 36.0% busy at 67.63 s, then returned to
+98.8% at 79.65 s and stayed above 96% through its final 175.75 s sample.
+At high CPU load it recorded intervals both with and without allocation
+stalls. Battery temperature stayed at 34-35 C. No UI/input, updater launch,
+or HTTP request was exercised. The lean control reproduced the sustained
+high CPU load, so the OTA overlay is not necessary for this symptom. This
+single comparison does not measure a reliable OTA performance difference or
+attribute the load to zram, reclaim, or any one process.
+
+The control returned to stock 2.3.4, boot complete. The full recovery slot
+and both pre-existing system image checksums matched, and the phone app and
+pairings were untouched. No second OTA boot was needed. For the next
+diagnostic, prefer bounded interval deltas for process user/system CPU,
+kernel and IRQ/softirq accounting, and reclaim over another passive boot.
+The Settings launch and GitHub response remain a separate release gate.
