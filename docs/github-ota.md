@@ -286,3 +286,54 @@ pairings were untouched. No second OTA boot was needed. For the next
 diagnostic, prefer bounded interval deltas for process user/system CPU,
 kernel and IRQ/softirq accounting, and reclaim over another passive boot.
 The Settings launch and GitHub response remain a separate release gate.
+
+### Feature-first update screen checks on 2026-12-08 KST
+
+The existing staged APK was accepted by ActivityManager shortly after the
+watch first reported boot complete at 45.21 s. The updater was displayed
+in the foreground at about 78 s, with the Wear phone proxy connected and
+the watch clock within 3 s of the PC. Neither an HTTPS result nor the
+physical Settings-menu route was captured in that run.
+
+A test-only ramdisk bind overlay booted but did not replace the APK at its
+live system path. The read-back was the old APK, so no probe was run and
+stock was restored. A separate compact image was then built from the
+byte-exact read-back of the existing temporary OTA image. A read-only
+filesystem check passed; a full path inventory found only the APK changed.
+The temporary image had the same size and filesystem geometry. Its small
+fixed-block difference was written and read back, with a verified Wear data
+backup and the standard guarded recovery. Neither the lean image nor the
+phone app or pairing was changed.
+
+The watch booted the compact image at 45.25 s. The live APK matched the exact
+strict TLS build, and the foreground screen showed “Couldn't check for
+updates. Check the phone link.” Wear proxy was not connected at launch or
+when the result was captured around 73 s. This is an observed phone-link
+failure state, not evidence for or against GitHub TLS or HTTP. Stock
+2.3.4, the full recovery slot and both original staged images were restored
+and verified after the test.
+
+The next strict run waited for the companion proxy instead of waiting for
+CPU idle. No proxy was observed at 45 or 57 s after boot; it reported
+disconnected at 69 and 81 s, then connected at about 93 s. The same strict
+APK was verified again and the update activity opened. The watch time was
+within 3 s of the PC and the battery sensor was at 37 C. The proxy still
+reported connected at about 122 s; the updater was the focused app while
+the watch face was the current dream window. No verified HTTP 200,
+handshake-failure marker, or result screenshot was captured. The test did
+not capture Bluetooth ACL or profile startup events, so it shows late
+proxy attachment but does not establish which Bluetooth or service step
+caused it. Stock, the recovery slot and both original system images were
+again verified after rollback. The physical Settings menu route and a
+verified GitHub response remain untested.
+
+The next diagnostic build logs a fixed request-start marker, numeric HTTP
+status only when headers are available, and a sanitized failure category
+and bounded exception class chain. DNS, TCP and TLS are attributed only
+from typed errors; an otherwise unplaced pre-header timeout stays labeled
+as an unspecified request timeout. It records empty feed, release found
+or terminal error and bounded activity focus/screen-on state separately,
+without changing hostname or certificate validation, keeping the display
+awake, or logging release contents, URLs, IP addresses or account data.
+A screen-on flag by itself does not establish that the activity is visible
+over the Wear dream; compare it with the watch's focused window.
