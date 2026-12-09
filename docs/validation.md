@@ -104,3 +104,45 @@ public validation log; report satellite counts/fix timing without coordinates.
   185-second uptime sample, with roughly 1.1 MiB shared RAM and no allocated space in `/tmp`.
   This is not a fresh-pairing pass or proof that the earlier slowdown is fixed; long-running
   stability and review remain open.
+
+## KGW42N isolated first-pair trials, 2026-12-09 KST
+
+The watch used a separate, initially blank 512 MiB Wear data image.
+The host observation limit was 600 seconds and the recovery slotguard
+was set to 750 seconds. Both trials ended with host-initiated rollback.
+
+| Time | Evidence |
+| --- | --- |
+| 02:59:09 | The first isolated boot in this comparison started. The host selected the initial language at 03:00:37. |
+| 03:03:16–03:03:40 | The Nexus recorded DeviceChooserActivity, Wear PairingActivity, BluetoothPairingDialog and a return to PairingActivity. |
+| 03:04:01–03:04:32 | The phone progressed through the remaining setup screens to Wear StatusActivity. The target Bluetooth bond was present afterward. |
+| 03:09:09–03:11:21 | The host began rollback at the observation limit and verified stock and the original files. The operator recalled seeing a watch screen around 03:10. That estimate overlaps rollback. |
+| 03:25:41 | One repeat started after removing only the MOTOACTV registration. Four other phone bonds were preserved, optional diagnostics were off and the normal Wear device chooser was verified. |
+| 03:27:07 | The host selected the language. The phone observer reported FindDeviceActivity. No target tap, matching-code approval or home frame was recorded. |
+| 03:35:41–03:40:23 | The host returned to stock, verified the isolated data copy on the PC, removed the temporary watch file and verified the original recovery, systems and Wear data. |
+
+The first observer read the wrong settings namespace and gated home capture
+on actions sent by the host. It could miss steps performed by the operator.
+The repeat observed `Settings.System.setup_wizard_has_run` independently of
+the input source. A read-only check of the isolated settings database passed
+SQLite integrity checks and found no row for that key. Neither record proves
+the entire sequence through initial sync and automatic watch-face display.
+Reconnection and notification delivery on a newly completed setup remain open.
+
+### Candidate provenance
+
+Independent inspection compared the isolated recovery against the 420-second
+isolated image. Only the slotguard duration changed. The test used separate
+system and data paths. The checker rebuilt from `798ab6e` matched the installed
+APK's manifest, resources and DEX byte for byte. Release, trust, request
+diagnostics and KitKat feed tests passed, as did eight source tag verifier
+tests. The later display change in `0ab3139` is outside this device result.
+
+| Private artifact | SHA-256 |
+| --- | --- |
+| Isolated recovery | `a6a8d789ee16647990268b48d05d29883df1e2b21475c98696f7a762d7d7c566` |
+| Test system | `790b3f2688ac3932eee40f0d1beccfefee934e643f2f3e76e84957cc9f2e01cd` |
+| Installed checker | `beead70ab658a0535b39078e7edd414b248046e45a1c99b0eeb93df293af0a28` |
+
+The separate [menu trial](github-ota.md) verified an HTTP 200 response with
+an empty Releases list. Firmware download and installation remain untested.
