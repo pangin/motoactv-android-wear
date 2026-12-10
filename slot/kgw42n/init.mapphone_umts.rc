@@ -213,14 +213,6 @@ service actv-no-omni /system/bin/sh /disable-unsupported-health.sh
     disabled
     oneshot
 
-# The Moto 360's updater would fetch that watch's firmware into RAM (see the script).
-service actv-no-updater /system/bin/sh /disable-donor-updates.sh
-    class main
-    user system
-    group system
-    disabled
-    oneshot
-
 # A cable that is put in while Wear runs (see the script).
 service actv-usb-cable /system/bin/sh /usb-cable.sh
     class main
@@ -253,7 +245,6 @@ service actv-face-check /system/bin/sh /recover-face.sh
 
 on property:sys.boot_completed=1
     start actv-no-omni
-    start actv-no-updater
     start actv-face-check
     # A mark on the media partition that Wear has started, for the stock firmware (apps/start).
     mkdir /mnt/media/actv-wear/KGW42N/started 0700 root root
