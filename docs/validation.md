@@ -356,7 +356,7 @@ Reported by the owner during the run above; read in the sources, not measured.
 | Cover the screen to sleep | key 142 from the touch driver (`atmxt-i2c.kl`) | The touch driver notices a large area, drops the contacts and reports nothing. |
 | Touch to wake | a touch controller that stays awake, and `touch.wake = 1` in its `.idc` | The driver puts the controller into deep sleep when the screen goes off. The MSP430's tap may do instead. |
 
-### Fixes built on December 10, not on the watch yet
+### Fixes built on December 10, before their first run
 
 Kernel `wear-4.4` with patch 0008, 2,972,440 bytes, no warning from the
 changed files. The two new scripts were run by the donor's own shell and
@@ -377,3 +377,31 @@ glass.
 
 The commands of [`install.md`](install.md) gave the tested system image, file
 by file, except for the changes above and a newer build of the update checker.
+
+### 2026-12-10, 22:35: the fixes and the gestures on the watch
+
+The trial recovery `63045082a37bde9bb8828963acadfd94ef2685319dc840d6ee633df2bd27f3f3`
+with kernel patch 0008, 600 s, no hang, 32 °C at most. Stock 2.3.4 came back
+and every hash matched at 22:48:11.
+
+| What | Result |
+|---|---|
+| The donor's updater off from the start | **pass**: off by itself when first looked at, 77 s after the restart. `/cache` held 0 throughout. |
+| Features that are not there | **pass**: no microphone, compass or low-energy Bluetooth among the 15 listed. |
+| Always-on screen | **pass**: asleep, with the backlight at 0. |
+| A wrong clock | **pass**: set to 2014 by the test at 82 s. The phone connected at 22:41:16 and the clock was right by 22:41:26, without help. |
+| A hand on the glass | **pass**, seen once: the key 60 ms after the first report, the screen off 0.8 s later. |
+| Raised wrist, tap | **fail**: the sensor processor raised no interrupt in the whole run. Its registers held what patch 0008 writes (interrupts 0x04, gestures 0x03). |
+| Reconnection, notification text, update check | pass, at 339, 349 and 354 s. The phone tries again every 256 s, hence the late connection. |
+| The menu route | not judged: the watch was asleep and the snapshots are black. |
+| Black face | not seen. The detector could not have seen it: it called `logcat`, which cannot read this kernel's log. It reads the log itself since; tested on a PC with real records. |
+| "Reset device" | not tried. |
+
+A notification at 22:41:32 did not switch the sleeping screen on. The watch
+has no vibrator and no speaker, so nothing tells its wearer of it.
+
+For the wrist: under the stock firmware the same processor has the same module
+configuration (0x26) and power mode (0x02), gestures 0x02 and interrupts 0x15,
+and it raised no interrupt either in 445 s. Nobody reported whether the
+stock's own gesture was tried in that time.
+
