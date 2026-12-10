@@ -16,3 +16,21 @@ for part in '$ActiveReceiver' '$Receiver' ''; do
     esac
 done
 : > "$stamp"
+
+# A receiver that ran before this has its wake lock still, and nobody is left to let go of it:
+# the watch never slept until its next restart (2026-12-11). The lock goes with the process,
+# which Android starts again without it. A broadcast under way may come a little later.
+n=0
+while [ $n -lt 12 ]; do
+    /system/bin/dumpsys power | while read -r line; do
+        case "$line" in
+            PARTIAL_WAKE_LOCK*"'SystemUpdateService'"*pid=*)
+                pid=${line##*pid=}
+                pid=${pid%%[!0-9]*}
+                [ "${pid:-0}" -gt 1 ] && kill -9 "$pid"
+                ;;
+        esac
+    done
+    n=$((n + 1))
+    sleep 10
+done
