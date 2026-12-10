@@ -512,6 +512,7 @@ package. `disable-donor-updates.sh` did so to Play services three times, 30 s
 after the start, with the home already bound to it. The home does not bind
 again: each of its calls ran into a timeout after 30 s, and no name resolved.
 After `am force-stop` of the home the check passed in 4 s. On a start with
-nothing to disable this does not happen, and in the trials before the script
-was early enough. With the updater out of the image the script has no purpose,
+nothing to disable this does not happen. The trials before did not show it;
+probably the home bound later than the script ran. Here Play services also had
+to unpack the changed package first. With the updater out of the image the script has no purpose,
 and it is gone.
