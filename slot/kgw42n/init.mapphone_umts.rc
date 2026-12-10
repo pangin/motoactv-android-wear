@@ -10,6 +10,10 @@ on init
     mkdir /mnt/media 0700 root root
     mkdir /tmp 0755 root root
     mkdir /pds 0775 system system
+    # What wakes the watch (kernel patch 0008): 1 a tap on it, 2 the wrist raised after a shake,
+    # 3 both. The driver reads it once the sensor processor's firmware is loaded,
+    # so it is set before any service starts.
+    write /sys/module/msp430/parameters/gestures 3
 
 on fs
     # 1777: the donor is a user build, its adbd runs as shell and must be able to create /tmp/stay
