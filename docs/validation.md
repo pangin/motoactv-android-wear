@@ -484,10 +484,34 @@ linked a minute later.
 By the owner's rule (`transplant/README.md`) both are out of the system image
 now, as code, since the packages around them are needed: the updater's receiver
 and service do nothing, and the home does not start to listen
-(`transplant/kgw42n/system.debugfs`). `disable-donor-updates.sh` stays in the
-slot for a watch whose system image is older. Checked on a PC: the image built
+(`transplant/kgw42n/system.debugfs`). Checked on a PC: the image built
 by the documented commands differs from the last trial's in those two files
-only, and the changed code decodes. Not on the watch.
+only, and the changed code decodes.
 
 Not seen: a suspend. The cable's lock and `slotguard`'s were held in both
 starts, as they should be.
+
+### 2026-12-11, 02:53: it sleeps, and the cable works again
+
+The system image without the updater and "OK Google", one start, 78 s to the
+home. The cable was out from 03:07 to 03:16:52. Stock 2.3.4 came back, and
+every hash matched at 03:21:12.
+
+| | Result |
+|---|---|
+| Updater's wake lock, recording with the screen on | gone |
+| Deep sleep without the cable | **pass**: about 537 of 579 s asleep, the longest stretch six minutes, the phone's session live |
+| Waking by a button after that | pass |
+| Cable put back in | **pass**: adb answers at once, USB on line, battery `Full`. At 100 % it does not show a charge |
+| Update check | **fail** by itself, HTTP 200 with an empty list after the home app was restarted by hand |
+| The menu route | not judged: the test sent its taps to a sleeping screen |
+| An alert on the sleeping watch | not tried: the phone's Play Protect refused the app that was to ring |
+
+Why the watch had no Internet: `pm disable` without further ado stops the
+package. `disable-donor-updates.sh` did so to Play services three times, 30 s
+after the start, with the home already bound to it. The home does not bind
+again: each of its calls ran into a timeout after 30 s, and no name resolved.
+After `am force-stop` of the home the check passed in 4 s. On a start with
+nothing to disable this does not happen, and in the trials before the script
+was early enough. With the updater out of the image the script has no purpose,
+and it is gone.
