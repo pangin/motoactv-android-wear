@@ -364,7 +364,7 @@ toolbox under ARM emulation.
 
 | Fault | Change | To be seen on the watch |
 |---|---|---|
-| The watch face stays black after a start | Not fixed at its root. The GPU's window library takes a buffer it cannot map and then fails every later picture of that display. `recover-face.sh` looks for that five times in the first three minutes and starts the home again. | a start in which it happens |
+| The watch face stays black after a start | Not fixed at its root. Read in the GPU's window library, not measured: a failure with one buffer would stay with the display until it is made anew, which fits; why a buffer fails is open. `recover-face.sh` looks for that five times in the first three minutes and starts the home again. | a start in which it happens |
 | The always-on screen leaves the backlight on behind a dark panel | Switched off (`default.prop`); turning it on from the watch or the phone is undone. | backlight 0 when the screen goes off |
 | "Reset device" resets nothing | The command is kept in the data image, and `/data` is emptied at the next start of Wear. | one reset |
 | Android lists a microphone, a compass and Bluetooth low energy | Taken out of the feature list. | `pm list features` |
