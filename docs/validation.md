@@ -421,7 +421,7 @@ which the stock leaves off, has not been seen anywhere.
 - The question it is for: does the watch sleep, wake, keep its phone and show
   notifications, and how fast does the battery drain.
 
-### 2026-12-11, 00:12: 44 minutes without the cable
+### 2026-12-11, 00:12: half an hour without the cable
 
 The trial recovery `df7eb5330e214cb65f24e7282cd60b4b3cb9a59fa9852b7f2b0b2593816280e1`.
 The cable came out at 00:16:34 and went back in at about 00:50. The guard on
@@ -438,9 +438,26 @@ Every hash matched at 01:07:38.
 | The cable going back in | **fail**: no USB on the PC, and the battery went on discharging until the restart. |
 | A notification switching the screen on | not tested after all: what `cmd notification post` sends has neither sound nor vibration, and Wear wakes the screen only for one that has. |
 
-Two things are missing that the stock firmware's `usbd` does, and that nobody
-does here: telling the USB driver that the cable is gone, and choosing a mode
-again when it is back. Read in `cpcap-usb-det.c`, not measured: with the data
-line still pulled up after the cable is gone, the next cable matches none of
-the patterns the driver knows, so neither USB nor charging is started, and the
-driver keeps the wake lock it takes while it looks.
+Why, see the next run.
+
+### 2026-12-11, 01:18: what keeps it awake, and why the cable is dead
+
+The same image, with `scripts/cable-on-watch.sh` as the guard. The cable was
+out from about 01:30:57 to 01:37:05. Stock 2.3.4 came back by the guard at
+01:39, and every hash matched at 01:42:23.
+
+**The cable.** The kernel noticed it going and coming (`notify_accy`), and
+switched the USB data line off when it came. Nothing switched it on again: that
+takes a mode chosen after the cable is in, which the stock firmware's `usbd`
+does. So the PC saw no watch, and `battd` started no charge. The release of
+the driver's own wake lock when the cable goes is in order.
+`slot/kgw42n/usb-cable.sh` chooses the mode now. Tested with the donor's shell
+on a PC, not on the watch.
+
+**The sleep.** One wake lock of Android's, `PowerManagerService.WakeLocks`, was
+held without a break from 47 s after the start to the last look at 1,213 s.
+With it the kernel cannot suspend. Which app holds it was not recorded. A
+guess: the donor's updater, whose receiver takes a lock at the start that only
+its service gives back, and which is switched off in between, on the first
+start of a data image only. Every trial so far was such a first start.
+`dumpsys power` in the next run will tell.
