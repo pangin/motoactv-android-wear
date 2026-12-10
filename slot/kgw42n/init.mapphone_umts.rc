@@ -199,7 +199,7 @@ service actv-no-omni /system/bin/sh /disable-unsupported-health.sh
     oneshot
 
 # The Moto 360's updater would fetch that watch's firmware into RAM (see the script).
-service actv-no-donor-ota /system/bin/sh /disable-donor-updates.sh
+service actv-no-updater /system/bin/sh /disable-donor-updates.sh
     class main
     user system
     group system
@@ -208,7 +208,7 @@ service actv-no-donor-ota /system/bin/sh /disable-donor-updates.sh
 
 on property:sys.boot_completed=1
     start actv-no-omni
-    start actv-no-donor-ota
+    start actv-no-updater
 
 # For development: root for a test. The donor is a user build, whose adbd always runs as shell,
 # and some things only root may do (the package manager refuses a shell that disables a system

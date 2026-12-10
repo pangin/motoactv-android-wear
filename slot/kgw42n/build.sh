@@ -45,6 +45,10 @@ INPUT_FILES="cyttsp3-i2c.idc cpcap-key.kl sholes-keypad.kl hs-key.kl"
 for f in init.mapphone_umts.rc ueventd.mapphone_umts.rc default.prop disable-unsupported-health.sh disable-donor-updates.sh $INPUT_FILES; do
   grep -q $'\r' "$HERE/$f" && die "$HERE/$f has CRLF line endings"
 done
+# Android 4.4's init ignores a service whose name is longer than 16 characters, and says so only in
+# the kernel log (2026-12-10: the script that turns the donor's updater off never ran).
+long="$(awk '$1 == "service" && length($2) > 16 { print $2 }' "$HERE/init.mapphone_umts.rc")"
+[ -z "$long" ] || die "init.mapphone_umts.rc: service name longer than 16 characters: $long"
 [ "$(head -c 4 "$GUARD" | od -An -c | tr -d ' ')" = '177ELF' ] || die "$GUARD is not an ELF executable"
 [ -z "$BTS" ] || [ "$(head -c 4 "$BTS")" = BTSB ] || die "$BTS is not a TI init script (scripts/hci2bts.py)"
 
