@@ -302,3 +302,19 @@ The candidate must not be run again as it is:
 
 The update checker, the menu route and the notification on this pairing are
 still unverified.
+
+Changes built after this run and not yet tried on the watch:
+
+- `slot/kgw42n/disable-donor-updates.sh` turns the donor's updater off at boot,
+  as the user `system`: the package manager refuses an adb shell. `/cache` is
+  limited to 16 MB.
+- `slotguard` has a second process that asks for a SysRq emergency restart 30 s
+  after the plain one is due. Under ARM emulation it did so with the flush
+  blocked and with the first process killed, and left the watch alone when
+  told to stay.
+- The trial recovery differs from the one that hung in `slotguard`, the board
+  file and the new script. The kernel is the same. SHA-256
+  `25f7eaae7fa3e0cdad715634a4a7500159fa2ac439544807b3228226ac5ad2d8`.
+- The observer leaves at once if a phone links while the updater is not known
+  to be off, if `/cache` passes 24 MB, or after about 45 s without a
+  temperature. It sends nothing on a temperature older than 15 s.
