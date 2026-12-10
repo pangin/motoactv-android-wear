@@ -214,10 +214,10 @@ service actv-no-omni /system/bin/sh /disable-unsupported-health.sh
     oneshot
 
 # The Moto 360's updater would fetch that watch's firmware into RAM (see the script).
-# Root, to end a process of another user.
 service actv-no-updater /system/bin/sh /disable-donor-updates.sh
     class main
-    user root
+    user system
+    group system
     disabled
     oneshot
 

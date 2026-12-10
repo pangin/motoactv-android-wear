@@ -173,3 +173,18 @@ stock /lib/hw/sensors.G2.so /lib/hw/sensors.mapphone_umts.so 0644 0 0
 # partitions, so they must not exist, even though no init script here starts them.
 rm /bin/setup_fs
 rm /bin/mbm_spy
+
+# The Moto 360's updater, a part of Google Play services, which the phone's link needs, so the
+# package stays. It can only fetch the Moto 360's own firmware: 183 MB into /cache, which is RAM
+# here, and the watch stopped answering. Its receiver does nothing now (return-void, then as many
+# no-ops as let the entry pack no longer than it was), so nothing takes its wake lock either,
+# which kept the watch awake until its next restart. Its service, should something else start it,
+# ends at once (return START_NOT_STICKY). With them goes the dex's Adler-32. The watch asks this
+# project's releases for updates instead (update-checker.debugfs).
+zpatch /priv-app/PrebuiltGmsCoreForClockworkWearable.apk classes.dex 8 981fc67f ff17f291 677368 121112021a00fe16220311081a046a2570204c2643006e20532683000c036e10592603000c0371208e073000 0e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000 679386 1211 0f00
+
+# "OK Google", which the home listens for as long as the screen is on, with a wake lock and an
+# open recording: the watch has no microphone. SoftwareHotwordRecognizer.startHotwordRecognition
+# returns at once. The other recognizer needs the Moto 360's audio DSP and is not chosen here.
+patch /priv-app/ClockworkHomeGoogle.odex 0x30 aa9e22f4 729d0df2
+patch /priv-app/ClockworkHomeGoogle.odex 0xf79e0 f2302400 0e000000
