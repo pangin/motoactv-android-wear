@@ -146,3 +146,120 @@ tests. The later display change in `0ab3139` is outside this device result.
 
 The separate [menu trial](github-ota.md) verified an HTTP 200 response with
 an empty Releases list. Firmware download and installation remain untested.
+
+### KGW42N numeric confirmation, 2026-12-09 to 2026-12-10 KST
+
+The December 9 trace had two watch-local transitions from bonding to
+unbonded, each with status 9 after about 35 seconds (22:20:52–22:21:27
+and 22:22:59–22:23:34 on the watch). The phone showed its native dialog
+twice. Host rollback started at 22:27:27 and the original files were
+verified at 22:29:45. The observation limit did not end either request.
+The clocks were sampled separately. Status 9 alone does not identify
+the failing component.
+
+Offline inspection of the system identified above showed that:
+
+- The Bluetooth JNI callback forwards SSP requests to RemoteDevices.
+  Its infoLog method returns immediately, so the absence of a callback
+  log line cannot establish that the callback was missing.
+- The setup receiver in LocalBluetoothManager handles PAIRING_REQUEST
+  and calls the registered listener. MainActivity can defer the request
+  while paused. Its normal confirmation UI uses PairConfirmFragment
+  inside that same activity. Watching only for PairActivity misses it.
+- The change in 87481f9 concerns completion after pairing. It does not
+  create the confirmation UI.
+
+The host observer must keep pairing payloads out of files and console
+output. Do not enable verbose setup logging. The request and fragment
+paths can format sensitive values. The offline classifier in
+`scripts/w1_pair_evidence.py` accepts in-memory observations and returns
+only fixed labels or booleans. A broadcast record cannot prove delivery,
+an added fragment cannot prove visibility, and a bond callback cannot
+establish initial sync. Run the classifier tests with
+`python -B scripts/tests/test-w1-pair-evidence.py`.
+
+For an isolated single-owner session, pipe each type of input directly to
+the classifier without using intermediate files. Use mode `top` for
+`dumpsys activity top`, `broadcasts` for `dumpsys activity broadcasts`,
+and `bond` for BluetoothBondStateMachine messages in raw or brief format.
+`unobserved` also covers unsupported formats. Compare successive samples
+against the pre-selection baseline and record only host times and labels.
+
+### Fresh registration observed on December 10 (KST)
+
+The phone started with no target bond and the previous failed Wear pairing
+screen. Returning to the Wear scanner before boot preserved the four other
+bonds. The watch used the isolated pre-selection data saved from the blank
+512 MiB trial. No registration was restored from an existing paired image.
+
+| Host time | Observation |
+| --- | --- |
+| 13:47:50 | Recovery boot requested with the same 600 s observation and 750 s guard. |
+| 13:49:01–13:49:05 | Normal language selection. Setup was resumed with no confirmation fragment or code view. |
+| 13:49:35–13:49:39 | Wear moved from device discovery to pairing and the phone displayed its native dialog. In the same sample, setup on the watch remained in MainActivity with PairConfirmFragment added and the code and button views present. The operator confirmed matching codes and approved both prompts manually. |
+| 13:49:46 | The watch entered sync. |
+| 13:50:28–13:50:31 | The phone reached Wear status. The target bond appeared and the other four bonds matched the preflight set. |
+| 13:53:32–13:53:48 | Home first gained focus. The first observed System setup flag of 1 was at 13:53:42. Home regained focus at 13:53:45 and the captured frame showed the first-use tutorial card. |
+| 13:54:52 | The host requested a notification on the phone. The operator confirmed seeing its test title on the watch. |
+
+The operator also confirmed normal phone completion and seeing the clock.
+There was no watch Back, Home or activity launch to complete setup. The
+first observed home focus came 226 seconds after the observed sync screen.
+Sampling cannot give the exact flag-write or first visible clock time.
+The saved frame shows the tutorial, not the unobstructed face. The observer
+did not independently match the notification text in the watch service dump.
+
+The live observer detected a pairing intent in the activity dump. Independent
+UI evidence establishes that the request reached confirmation in this run.
+The stricter offline record classifier was revised after the live observer
+started. No raw broadcast or pairing payload was retained for replay.
+This run does not identify why the operator saw no prompt on December 9.
+No change to the Bluetooth stack, approval logic or recovery timer was made.
+
+### KGW42N reconnection runs of December 10, reviewed offline (KST)
+
+Three boots reused the pairing made by the fresh registration above. All
+three were recorded without a reconnection, a home screen or an update
+check. The observer was at fault, so those three results are unverified and
+not failures.
+
+The observer looked for the watch's name or address on the phone's
+`Current: ... [BTC]` line. Wear OS 2.66 prints only a node id there:
+`<node id> [BTC]: <start>, writes/reads (...)`. The name and the address are in
+the `ConnectionConfiguration` with the same `NodeId`. No run could have
+passed, and the home and update stages waited for that pass. A second fault
+would have stopped the update stage next: a loop variable overwrote the path
+of the checker's APK.
+
+The phone's record settles whose sessions they were. On stock 2.3.4 the watch
+reports its own Bluetooth address. It is the address of the one enabled
+configuration, and every session in the phone's list carries that
+configuration's node id.
+
+| Boot | Session of this watch, from the phone's record | End of the run |
+| --- | --- | --- |
+| 14:39:30 | Started 14:44:07.585, 277 s after the boot request. Lasted 3 min 2 s, closed as `STUCK`. | Three unanswered adb probes at +468 s. |
+| 14:58:24 | 39 sessions had ended by +227 s, those still listed after one message each way. One more was live from +231 s to +278 s at least. | Three unanswered adb probes at +302 s. |
+| 15:27:11 | Started 15:32:31.913, 321 s after the boot request. Lasted 2 min 47 s, closed by a connection reset. | Observation limit. Stock and all data verified at 15:39:28. |
+
+So the watch reconnected in the first and third run by the phone's account.
+That is one end only. The watch's side, its home screen, notifications and
+the update check on this pairing were never sampled and remain unverified.
+The phone's client retries with a growing delay, 256 s when read after the
+runs. Whether that explains the late sessions is not established.
+
+In the third run adb answered in time until 406 s after the boot request,
+84 s into the session, and then took up to five seconds or timed out. USB
+and adb listed the watch throughout. During the two long sessions the phone
+sent 16.7 and 6.3 MB, nearly all under the Wear app's own name. What that was
+and whether it loads the watch is open.
+
+`scripts/w1_wear_session.py` now decides, with
+`scripts/tests/test-w1-wear-session.py`. `confirmed` takes the phone's
+session under the node id registered for the address the watch reports over
+its own adb connection, and the watch's `BluetoothServerService` counting one
+more connection than disconnects in between. A bond, a start time or one end
+is not a pass. `scripts/w1_update_evidence.py` judges the update check in
+separate stages and keeps an empty list apart from an offered release. No
+W.1 release is published, so an offered release and its signature cannot be
+tested on the watch yet.
