@@ -113,6 +113,23 @@ the stock firmware. See [`../slot/`](../slot/).
 Updating a build keeps its data: write the new slot image, or stage a new system image, and leave
 `data.img` alone. `stage-data.sh` refuses to replace one.
 
+An image to wear is built with `slot/kgw42n/build.sh --release` and the same arguments. It does
+not go back after 7 minutes, only when Android has not started in 5. It has no adb and no root:
+the PC reaches the watch again under the stock firmware. Tried on a PC only so far.
+
+## Starting it without a PC
+
+`apps/start/` is an app for the stock firmware that restarts the watch into the recovery slot:
+
+```bash
+apps/start/build.sh $P/work/framework-res.apk $P/out/actv-start.apk
+adb install -r $P/out/actv-start.apk          # with the stock firmware running
+```
+
+It appears as "Android Wear", asks for root once, and can do the same by itself 15 seconds after
+every power-on, until "Stop" is tapped. It leaves the stock firmware alone below 20 % battery, and
+after two starts by itself from which Wear did not come up. Not on the watch yet.
+
 ## From the recovery
 
 Not there yet. When a rung closes, its build gets a package for ClockworkMod ("install zip from

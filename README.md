@@ -105,6 +105,7 @@ Everything is built by the steps of [`docs/install.md`](docs/install.md). The pa
 | System image | the Moto 360's image and two recipes ([`transplant/`](transplant/)) | `scripts/transplant.sh` |
 | Boot image for the recovery slot | the kernel, and the donor's ramdisk adapted to this watch ([`slot/`](slot/)) | `slot/kgw42n/build.sh` |
 | Watch faces | [`apps/faces/`](apps/faces/) | `apps/faces/build.sh` |
+| The app that starts Wear from the stock firmware | [`apps/start/`](apps/start/) | `apps/start/build.sh` |
 
 ```
 Moto 360 image                 this repository                         MOTOACTV

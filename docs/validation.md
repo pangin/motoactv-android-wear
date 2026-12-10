@@ -397,8 +397,11 @@ and every hash matched at 22:48:11.
 | Black face | not seen. The detector could not have seen it: it called `logcat`, which cannot read this kernel's log. It reads the log itself since; tested on a PC with real records. |
 | "Reset device" | not tried. |
 
-A notification at 22:41:32 did not switch the sleeping screen on. The watch
-has no vibrator and no speaker, so nothing tells its wearer of it.
+A notification at 22:41:32 did not switch the sleeping screen on. That is
+Wear's own rule, read in its home afterwards: on the charger, or with
+notifications muted, it neither vibrates nor wakes the screen. Off the charger
+it does both for a notification that has a sound or a vibration. The watch was
+on its cable, so this is open until it is tried without.
 
 For the wrist: under the stock firmware the same processor has the same module
 configuration (0x26) and power mode (0x02), gestures 0x02 and interrupts 0x15.
@@ -407,3 +410,13 @@ at 23:12:05 and 23:17:25 the same evening, and the screen on for three seconds
 each time, though the owner had not noticed it. So the run above does not show
 that patch 0008 fails; it shows that nobody hit the gesture in it. The tap,
 which the stock leaves off, has not been seen anywhere.
+
+### Prepared for a run without the cable, December 11
+
+- `scripts/standby-on-watch.sh` lets a development image sleep and takes the
+  place of `slotguard` and of the PC's temperature guard: back to the stock
+  firmware at 39 °C, after 45 minutes, or when the temperature cannot be read.
+  A sleeping watch does not count the time. Tested with the donor's shell on a
+  PC.
+- The question it is for: does the watch sleep, wake, keep its phone and show
+  notifications, and how fast does the battery drain.
