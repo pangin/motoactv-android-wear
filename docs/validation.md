@@ -303,7 +303,7 @@ The candidate must not be run again as it is:
 The update checker, the menu route and the notification on this pairing are
 still unverified.
 
-Changes built after this run and not yet tried on the watch:
+Changes built after this run, and tried in the run below:
 
 - `slot/kgw42n/disable-donor-updates.sh` turns the donor's updater off at boot,
   as the user `system`: the package manager refuses an adb shell. `/cache` is
@@ -318,3 +318,40 @@ Changes built after this run and not yet tried on the watch:
 - The observer leaves at once if a phone links while the updater is not known
   to be off, if `/cache` passes 24 MB, or after about 45 s without a
   temperature. It sends nothing on a temperature older than 15 s.
+
+### 2026-12-10, 20:44: reconnection, notification and update check, 600 s without a hang
+
+The image above, the saved pairing, the same watch and Nexus 6P. Times are
+seconds after the restart into the slot.
+
+| Time | What happened |
+|---|---|
+| 74.8 s | **Automatic home: pass.** |
+| 76 to 119 s | The donor's updater was still on. The service that turns it off was named `actv-no-donor-ota`, 17 characters, and Android 4.4's `init` takes 16. It had not run. |
+| 90 to 133 s | The phone opened and lost ten short sessions. |
+| 124 s | The updater was off: the same script, started through the image's own test hook. |
+| 133 s | A session started that stayed. The clock still showed 2014, which the forced power-off had left, so it was set by hand. Whether the phone would have set it was not seen. |
+| 145.5 s | **Reconnection: confirmed from both ends.** |
+| 151.6 s | **Notification: pass.** A snapshot of the screen shows its title. The runner's text search on the watch counted 0, so its own verdict reads "posted, unseen". |
+| 171.6 s | **Update checker: started, and HTTP 200 with an empty list.** The stock trust store lacked the anchor; the bundled E46 root verified the chain. |
+| 205.8 s | **The same from Settings > About > System updates.** The watch shows "No published releases found." |
+| 600 s | End of the observation. `/cache` held 0 at every reading, 34 °C was the highest temperature, and the watch answered to the end. Stock 2.3.4 came back, and the slot, system and data hashes matched. |
+
+What this run does not show:
+
+- That the updater caused the hang. One run without it stayed responsive.
+- That the updater is off from the start of a boot: here it was turned off by
+  hand at 124 s. The service is now `actv-no-updater`, and `build.sh` refuses
+  a longer name than 16 characters.
+- The emergency restart in `slotguard`. The way back was an ordinary reboot.
+- A published candidate on the watch, because no release is published.
+
+### Wake and sleep gestures: none works, and why
+
+Reported by the owner during the run above; read in the sources, not measured.
+
+| Gesture | Wear expects | This watch |
+|---|---|---|
+| Raise the wrist to wake | a sensor of type 65536, from the Moto 360's sensor hub; the home registers for it at start | The sensor module does not list one. The MSP430's driver reports a screen-on gesture and a tap (`REL_DIAL` 13 and 11), but only with an interrupt that nothing enables here. The stock firmware has such a setting: shake the wrist, then raise the forearm. |
+| Cover the screen to sleep | key 142 from the touch driver (`atmxt-i2c.kl`) | The touch driver notices a large area, drops the contacts and reports nothing. |
+| Touch to wake | a touch controller that stays awake, and `touch.wake = 1` in its `.idc` | The driver puts the controller into deep sleep when the screen goes off. The MSP430's tap may do instead. |
