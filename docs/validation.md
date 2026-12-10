@@ -460,4 +460,26 @@ With it the kernel cannot suspend. Which app holds it was not recorded. A
 guess: the donor's updater, whose receiver takes a lock at the start that only
 its service gives back, and which is switched off in between, on the first
 start of a data image only. Every trial so far was such a first start.
-`dumpsys power` in the next run will tell.
+The next run confirms it.
+
+### 2026-12-11, 01:53: the updater's wake lock
+
+An image with the cable fix, the cable in all the time, two starts of one data
+image with the stock firmware in between. Stock 2.3.4 came back, and every
+hash matched at 02:09:45.
+
+| | First start | Second start |
+|---|---|---|
+| `SystemUpdateService`'s wake lock | held from 73 s at the latest, the only one left once the screen was off | never seen |
+| Phone | linked | linked |
+| Android's wake locks with the screen off | none after `kill -9` of `com.google.android.gms`, at 292 s | none |
+
+So the guess was right: the lock is left over on the first start only, and
+goes with its process. Play services came back by themselves, and the phone
+linked a minute later. `slot/kgw42n/disable-donor-updates.sh` ends the process
+now. Tested with the donor's shell on a PC, not on the watch.
+
+`AudioIn`, held for Android Wear's home, is there only while the screen is on.
+
+Not seen: a suspend. The cable's lock and `slotguard`'s were held in both
+starts, as they should be.
