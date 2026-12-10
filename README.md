@@ -30,7 +30,7 @@ watch's recovery slot. The stock firmware is not touched and still starts on a n
 | Data over restarts | kept |
 | Charging while Wear runs | works (watched with a full battery only) |
 | Accelerometer | works |
-| Light sensor | reports; not tried in strong light |
+| Light sensor | works: a torch held to the glass takes it from 25 lux, its lowest value and what a room reads, to 3,700 (under the stock firmware) |
 | Compass, proximity sensor | listed by Android, not tried |
 | Bluetooth | reconnected to Wear 2.66 on three boots without re-pairing; a phone test notification reached the watch |
 | Clock | phone time and locale sync observed after pairing |
@@ -203,3 +203,9 @@ do with them on your own watch is up to you.
   kernel lineage, from Android 2.3 to 4.4 and beyond.
 - AsteroidOS, which still boots the first Moto 360 today.
 - The Android Wear firmware collections kept on archive.org.
+
+## License
+
+[GPL-2.0](LICENSE), version 2 only, the license of the Linux kernel that the patches in
+[`kernel/`](kernel/) change. It covers what is in this repository. Motorola's and Google's
+firmware, which the build takes from your watch and from public archives, is not in it.
