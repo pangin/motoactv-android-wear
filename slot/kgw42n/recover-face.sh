@@ -4,11 +4,19 @@
 # new display. Why it refuses is not known. Look a few times after the start, and let Android
 # start the home again when it happens.
 home=com.google.android.wearable.app
+log=${1:-/dev/log/main}
+dump=${2:-/dev/.actv-log}
 seen=0
 
 for pause in 15 20 30 60 60; do
     sleep $pause
-    failed=$(logcat -d -b main -s SurfaceFlinger:E 2>/dev/null | grep -c 'eglSwapBuffers(.*failed with 0x0000300d')
+    # Not logcat: Android 4.4's cannot read this kernel's log. Read it raw; dd never sees an end.
+    dd if="$log" of="$dump" bs=8192 2>/dev/null &
+    reader=$!
+    sleep 1
+    kill $reader
+    failed=$(grep -a -o 'eglSwapBuffers([^)]*) failed with 0x0000300d' "$dump" | grep -c .)
+    rm "$dump"
     # One refusal can be a face that was just taken down.
     [ "$failed" -ge $((seen + 2)) ] || continue
     seen=$failed
