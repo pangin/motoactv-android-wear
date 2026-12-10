@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # build.sh — boot image for KGW42N in the recovery slot (rung 1, step 1b).
 #
-#   slot/kgw42n/build.sh <header image> <donor boot.img> <zImage> <slotguard> <output image> [<bt script> [<DNS relay>]]
+#   slot/kgw42n/build.sh [--release] <header image> <donor boot.img> <zImage> <slotguard> <output image> [<bt script> [<DNS relay>]]
+#
+#   --release         an image that stays on a watch. Without it: adb without a key and, on
+#                     request, as root, and back to the stock firmware after 7 minutes. With it:
+#                     no adb unless Wear's own developer options switch it on, with a key, and
+#                     back to the stock firmware only if Android has not started in 5 minutes.
 #
 #   <header image>    an image known to boot from the slot (cwm-adb): header and command line
 #   <donor boot.img>  boot.img of the KGW42N factory image: its ramdisk
@@ -31,7 +36,8 @@
 
 . "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/common.sh"
 
-[ $# -ge 5 ] && [ $# -le 7 ] || { sed -n '2,29p' "${BASH_SOURCE[0]}"; exit 1; }
+RELEASE=; [ "${1:-}" != --release ] || { RELEASE=1; shift; }
+[ $# -ge 5 ] && [ $# -le 7 ] || { sed -n '2,34p' "${BASH_SOURCE[0]}"; exit 1; }
 HDR="$1"; DONOR="$2"; KERNEL="$3"; GUARD="$4"; OUT="$5"; BTS="${6:-}"; DNS="${7:-}"
 HERE="$ACTV_ROOT/slot/kgw42n"
 BOOTIMG="$ACTV_ROOT/scripts/bootimg.py"
@@ -66,6 +72,29 @@ grep -q -E '^[[:space:]]+critical' "$TMP/init.rc" && die "a critical flag surviv
 grep -q 'flash_recovery' "$TMP/init.rc" && die "flash_recovery survived"
 log "init.rc: $(grep -c . "$TMP/init.rc") lines, critical flags and flash_recovery removed"
 
+# The board file and the properties, for development or for a watch.
+cp "$HERE/init.mapphone_umts.rc" "$TMP/board.rc"; cp "$HERE/default.prop" "$TMP/default.prop"
+if [ -n "$RELEASE" ]; then
+  awk '/^# development only/ { off = 1 } !off { print } /^# end of development only/ { off = 0 }
+       END { exit off }' "$HERE/init.mapphone_umts.rc" > "$TMP/board.rc" || die "a development part of the board file has no end"
+  sed -i 's#^service slotguard /sbin/slotguard 420$#service slotguard /sbin/slotguard 300#' "$TMP/board.rc"
+  cat >> "$TMP/board.rc" <<'END'
+
+# Release: slotguard only watches over the start. Once Android is up it leaves.
+on property:sys.boot_completed=1
+    mkdir /tmp/stay 0700 root root
+END
+  sed -i -e 's/^ro.secure=0$/ro.secure=1/' -e 's/^ro.debuggable=1$/ro.debuggable=0/' \
+         -e 's/^ro.adb.secure=0$/ro.adb.secure=1/' -e 's/^persist.sys.usb.config=adb$/persist.sys.usb.config=none/' \
+         -e '1,3s/development settings/release settings/' "$TMP/default.prop"
+  grep -q -E 'start adbd|debug\.actv|actv-root|getevent|dsi_fps' "$TMP/board.rc" && die "something for development is left in the board file"
+  for p in 'service slotguard /sbin/slotguard 300'; do grep -q -x "$p" "$TMP/board.rc" || die "not in the board file: $p"; done
+  for p in ro.secure=1 ro.debuggable=0 ro.adb.secure=1 persist.sys.usb.config=none; do
+    grep -q -x "$p" "$TMP/default.prop" || die "not in default.prop: $p"
+  done
+  log "release: no development parts, slotguard for the start only"
+fi
+
 args=(edit "$(hostpath "$HDR")" "$(hostpath "$OUT")"
       --kernel "$(hostpath "$KERNEL")" --ramdisk-from "$(hostpath "$DONOR")"
       --cmdline-append "androidboot.hardware=mapphone_umts user_debug=31 actv_clear_fota")
@@ -75,8 +104,8 @@ for f in fstab.minnow init.minnow.rc init.minnow.bt.rc init.minnow.cust.rc init.
   printf '%s\n' "$FILES" | grep -q " $f\$" && args+=(--rm "$f")
 done
 args+=(--put "init.rc=$(hostpath "$TMP/init.rc")"
-       --put "default.prop=$(hostpath "$HERE/default.prop")"
-       --put "init.mapphone_umts.rc=$(hostpath "$HERE/init.mapphone_umts.rc")"
+       --put "default.prop=$(hostpath "$TMP/default.prop")"
+       --put "init.mapphone_umts.rc=$(hostpath "$TMP/board.rc")"
        --put "ueventd.mapphone_umts.rc=$(hostpath "$HERE/ueventd.mapphone_umts.rc")"
        --put "sbin/slotguard=$(hostpath "$GUARD")"
        --put "disable-unsupported-health.sh=$(hostpath "$HERE/disable-unsupported-health.sh")"
