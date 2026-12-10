@@ -221,6 +221,11 @@ service actv-no-updater /system/bin/sh /disable-donor-updates.sh
     disabled
     oneshot
 
+# A cable that is put in while Wear runs (see the script).
+service actv-usb-cable /system/bin/sh /usb-cable.sh
+    class main
+    user root
+
 # Empties /data when Android's reset has asked for it.
 service actv-reset /system/bin/sh /wipe-data.sh
     class main
