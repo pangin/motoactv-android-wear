@@ -263,3 +263,42 @@ is not a pass. `scripts/w1_update_evidence.py` judges the update check in
 separate stages and keeps an empty list apart from an offered release. No
 W.1 release is published, so an offered release and its signature cannot be
 tested on the watch yet.
+
+### KGW42N reconnection run that hung the watch, December 10 (KST)
+
+The same candidate and pairing data, with the corrected observer.
+
+| Time | Observation |
+| --- | --- |
+| 16:30:52 | Recovery boot requested. |
+| 16:32:07 | Home in front and the setup flag 1 at +74.6 s, with no input sent. The saved frame shows the watch face. **Automatic home: pass.** |
+| 16:33:46 | The phone's session under this watch's node id started, +174 s. |
+| 16:33:51, 16:33:55 | The watch's server reported an open session. Its own address is the registered one. |
+| 16:34:00 | **Reconnection: confirmed from both ends.** A test notification was posted on the phone. Nobody reported whether the watch showed it. |
+| 16:34:00 | `/cache` held 40.3 MB. At 16:32:55 it held nothing. The last temperature read was about now, below the 39 °C stop; the last one recorded is 31 °C at 16:33:26. |
+| 16:34:19 | First unanswered command, the start of the update checker. |
+| 16:35:42 | The phone's session had ended. |
+| 16:36:05 | Third unread temperature. The host stopped the run and asked for a restart, without effect. |
+| about 16:44 | The 750 s slotguard should have restarted the watch. It did not. |
+
+The watch had to be forced off by hand and did not come on again at first. It
+was back on stock 2.3.4 in the evening, at 100 % and 30 °C. The recovery slot
+and the staged system file were restored and the original system and data
+images verified at 20:14:20.
+
+The candidate must not be run again as it is:
+
+- **The donor's updater.** The saved data holds its record: `update.zip` of
+  183,316,703 bytes, approved and in progress. Before it downloads, the code
+  writes a file of that size full of zeros to `/cache`, which is RAM on this
+  watch, 121.5 MB at most. The watch has 243 MB. That is the likely cause of
+  the hang and fits the stalls after connecting in the earlier runs. It is
+  not proven until a run without the updater stays responsive.
+- **The way back.** `slotguard` flushes the file systems before it restarts the
+  watch, and flushing can block for good when memory is gone. Why it did not
+  restart was not observed.
+- **The host's guard.** The observer waited through slow commands, and two
+  minutes passed between the last temperature read and its stop.
+
+The update checker, the menu route and the notification on this pairing are
+still unverified.
