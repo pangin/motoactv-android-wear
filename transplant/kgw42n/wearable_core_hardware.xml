@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the MOTOACTV has of the features every watch of this build declares. The donor's list
+     also names a microphone, which this watch does not have, and a compass, which its sensor
+     module lists but has no driver for. -->
+<permissions>
+    <feature name="android.hardware.location" />
+    <feature name="android.hardware.sensor.accelerometer" />
+    <feature name="android.hardware.bluetooth" />
+    <feature name="android.hardware.touchscreen" />
+    <feature name="android.software.home_screen" />
+</permissions>

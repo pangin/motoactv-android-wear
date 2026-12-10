@@ -103,6 +103,13 @@ rm /etc/permissions/android.hardware.sensor.heartrate.xml
 rm /etc/permissions/android.hardware.sensor.gyroscope.xml
 rm /etc/permissions/android.hardware.sensor.stepcounter.xml
 
+# The same for Bluetooth low energy, a microphone and a compass. The Bluetooth chip runs without
+# its low-energy script, and the other two are lines of the list every Wear build carries, which
+# is replaced by one without them.
+rm /etc/permissions/android.hardware.bluetooth_le.xml
+rm /etc/permissions/wearable_core_hardware.xml
+add transplant/kgw42n/wearable_core_hardware.xml /etc/permissions/wearable_core_hardware.xml 0644 0 0
+
 # Firmware and programs for Moto 360 hardware this watch does not have, taken out by the
 # owner's rule (../README.md). Nothing in the port opens them: the slot's init starts neither
 # program, and the kernel here asks for one firmware file only, the Bluetooth chip's own script,

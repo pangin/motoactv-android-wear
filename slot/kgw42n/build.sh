@@ -42,7 +42,7 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 BT_FW_NAME="TIInit_7.6.15.bts"
 
 INPUT_FILES="cyttsp3-i2c.idc cpcap-key.kl sholes-keypad.kl hs-key.kl"
-for f in init.mapphone_umts.rc ueventd.mapphone_umts.rc default.prop disable-unsupported-health.sh disable-donor-updates.sh $INPUT_FILES; do
+for f in init.mapphone_umts.rc ueventd.mapphone_umts.rc default.prop disable-unsupported-health.sh disable-donor-updates.sh wipe-data.sh recover-face.sh $INPUT_FILES; do
   grep -q $'\r' "$HERE/$f" && die "$HERE/$f has CRLF line endings"
 done
 # Android 4.4's init ignores a service whose name is longer than 16 characters, and says so only in
@@ -81,7 +81,10 @@ args+=(--put "init.rc=$(hostpath "$TMP/init.rc")"
        --put "sbin/slotguard=$(hostpath "$GUARD")"
        --put "disable-unsupported-health.sh=$(hostpath "$HERE/disable-unsupported-health.sh")"
        --put "disable-donor-updates.sh=$(hostpath "$HERE/disable-donor-updates.sh")"
+       --put "wipe-data.sh=$(hostpath "$HERE/wipe-data.sh")"
+       --put "recover-face.sh=$(hostpath "$HERE/recover-face.sh")"
        --mode disable-unsupported-health.sh=755 --mode disable-donor-updates.sh=755
+       --mode wipe-data.sh=755 --mode recover-face.sh=755
        --mode init.mapphone_umts.rc=750 --mode sbin/slotguard=750)
 for f in $INPUT_FILES; do args+=(--put "$f=$(hostpath "$HERE/$f")"); done
 [ -z "$BTS" ] || args+=(--put "firmware/image/$BT_FW_NAME=$(hostpath "$BTS")")

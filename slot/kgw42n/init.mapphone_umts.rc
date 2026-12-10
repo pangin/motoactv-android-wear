@@ -26,6 +26,13 @@ on fs
     # itself is turned off below; the limit holds on the first start, before that has happened.
     mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001,size=16m
 
+    # "Reset device" (see the script). The command has to outlive a restart, and /cache does not.
+    # Here, before anything is put into /data. Without an answer in a minute Android starts.
+    start actv-reset
+    wait /dev/actv-reset-done 60
+    mkdir /data/actv-recovery 0770 system cache
+    symlink /data/actv-recovery /cache/recovery
+
     # The battery's calibration for battd, where it looks for it: /pds/public/battd/. The stock
     # firmware has the pds partition there, which holds everything particular to the unit. Here
     # it is RAM, and the three files are copies that scripts/stage-batt.sh took out of a backup
@@ -206,9 +213,40 @@ service actv-no-updater /system/bin/sh /disable-donor-updates.sh
     disabled
     oneshot
 
+# Empties /data when Android's reset has asked for it.
+service actv-reset /system/bin/sh /wipe-data.sh
+    class main
+    user root
+    disabled
+    oneshot
+
+# /data is a file on another file system. One pass of sync can leave the last writes, a reset's
+# command among them, in that file's pages.
+service actv-sync /system/bin/sh -c "sync; sync"
+    class main
+    user root
+    disabled
+    oneshot
+
+on property:sys.shutdown.requested=*
+    start actv-sync
+
+# A watch face that stays black after the start (see the script).
+service actv-face-check /system/bin/sh /recover-face.sh
+    class main
+    user root
+    disabled
+    oneshot
+
 on property:sys.boot_completed=1
     start actv-no-omni
     start actv-no-updater
+    start actv-face-check
+
+# The always-on screen does not work here (see default.prop). The watch and the phone each have a
+# switch for it.
+on property:persist.sys.disable_ambient=false
+    setprop persist.sys.disable_ambient true
 
 # For development: root for a test. The donor is a user build, whose adbd always runs as shell,
 # and some things only root may do (the package manager refuses a shell that disables a system
