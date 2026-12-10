@@ -355,3 +355,25 @@ Reported by the owner during the run above; read in the sources, not measured.
 | Raise the wrist to wake | a sensor of type 65536, from the Moto 360's sensor hub; the home registers for it at start | The sensor module does not list one. The MSP430's driver reports a screen-on gesture and a tap (`REL_DIAL` 13 and 11), but only with an interrupt that nothing enables here. The stock firmware has such a setting: shake the wrist, then raise the forearm. |
 | Cover the screen to sleep | key 142 from the touch driver (`atmxt-i2c.kl`) | The touch driver notices a large area, drops the contacts and reports nothing. |
 | Touch to wake | a touch controller that stays awake, and `touch.wake = 1` in its `.idc` | The driver puts the controller into deep sleep when the screen goes off. The MSP430's tap may do instead. |
+
+### Fixes built on December 10, not on the watch yet
+
+Kernel `wear-4.4` with patch 0008, 2,972,440 bytes, no warning from the
+changed files. The two new scripts were run by the donor's own shell and
+toolbox under ARM emulation.
+
+| Fault | Change | To be seen on the watch |
+|---|---|---|
+| The watch face stays black after a start | Not fixed at its root. The GPU's window library takes a buffer it cannot map and then fails every later picture of that display. `recover-face.sh` looks for that five times in the first three minutes and starts the home again. | a start in which it happens |
+| The always-on screen leaves the backlight on behind a dark panel | Switched off (`default.prop`); turning it on from the watch or the phone is undone. | backlight 0 when the screen goes off |
+| "Reset device" resets nothing | The command is kept in the data image, and `/data` is emptied at the next start of Wear. | one reset |
+| Android lists a microphone, a compass and Bluetooth low energy | Taken out of the feature list. | `pm list features` |
+| The clock starts in 2012 or 2014 after a hard power-off | No change. The home asks the phone for the time when it connects and sets it without a limit. The run at 14:39 went from 35 s wrong to 1 s within seconds of its connection. | a start with a wrong clock |
+| Wrist, hand and tap | Kernel patch 0008. | each gesture, and how often a tap wakes the watch by mistake |
+
+The light sensor works. Under the stock firmware it read 5 in a room, its
+lowest value, and 514 to 745 (2,600 to 3,700 lux) with a torch held to the
+glass.
+
+The commands of [`install.md`](install.md) gave the tested system image, file
+by file, except for the changes above and a newer build of the update checker.
