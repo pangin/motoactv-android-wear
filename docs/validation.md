@@ -516,3 +516,15 @@ nothing to disable this does not happen. The trials before did not show it;
 probably the home bound later than the script ran. Here Play services also had
 to unpack the changed package first. With the updater out of the image the script has no purpose,
 and it is gone.
+
+### 2026-12-11, 03:36: the update check passes by itself
+
+The same system image, the slot image without `disable-donor-updates.sh`, one
+start. Stock 2.3.4 came back, and every hash matched at 03:52:37.
+
+| | Result |
+|---|---|
+| Home, phone | 87 s, linked at 209 s at the latest |
+| Update check | **pass**: HTTP 200 with an empty list, 16 s after the link |
+| The menu route, Settings to the checker | **pass**, with the screen kept on by hand: the test's own pauses are longer than the screen stays lit |
+| An alert on the sleeping watch | not tried: the cable stayed in |
