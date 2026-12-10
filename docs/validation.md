@@ -476,10 +476,18 @@ hash matched at 02:09:45.
 
 So the guess was right: the lock is left over on the first start only, and
 goes with its process. Play services came back by themselves, and the phone
-linked a minute later. `slot/kgw42n/disable-donor-updates.sh` ends the process
-now. Tested with the donor's shell on a PC, not on the watch.
+linked a minute later.
 
-`AudioIn`, held for Android Wear's home, is there only while the screen is on.
+`AudioIn`, held for Android Wear's home, is there only while the screen is on:
+"OK Google", which listens without a microphone.
+
+By the owner's rule (`transplant/README.md`) both are out of the system image
+now, as code, since the packages around them are needed: the updater's receiver
+and service do nothing, and the home does not start to listen
+(`transplant/kgw42n/system.debugfs`). `disable-donor-updates.sh` stays in the
+slot for a watch whose system image is older. Checked on a PC: the image built
+by the documented commands differs from the last trial's in those two files
+only, and the changed code decodes. Not on the watch.
 
 Not seen: a suspend. The cable's lock and `slotguard`'s were held in both
 starts, as they should be.
