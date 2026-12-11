@@ -4,6 +4,7 @@ The same as slot/kgw42n/build.sh, without a shell. That script has the reasons f
 """
 
 import gzip
+import io
 import re
 import sys
 from pathlib import Path
@@ -93,6 +94,15 @@ def default_prop(kind):
     return prop.replace("development settings", "release settings", 1)
 
 
+def compress_ramdisk(cpio):
+    # GzipFile writes OS=255 on all supported hosts. gzip.compress(mtime=0)
+    # uses zlib's platform OS byte on Python 3.11 and 3.12.
+    packed = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=packed, compresslevel=9, mtime=0) as gz:
+        gz.write(cpio)
+    return packed.getvalue()
+
+
 def build(donor_boot, kernel, slotguard, bt_script, dns_relay, out, kind="release"):
     """kind: "release" and "dev" for the recovery slot, "boot" for the boot partition of a watch
     that has the stock firmware's boot image in its recovery slot."""
@@ -139,7 +149,7 @@ def build(donor_boot, kernel, slotguard, bt_script, dns_relay, out, kind="releas
     put("sbin/wear-dns", Path(dns_relay).read_bytes(), 0o750)
 
     header = dict(HEADER, cmdline=CMDLINE + ("" if kind == "boot" else " actv_clear_fota"))
-    ramdisk = gzip.compress(bootimg.cpio_build(entries, trailer), compresslevel=9, mtime=0)
+    ramdisk = compress_ramdisk(bootimg.cpio_build(entries, trailer))
     image = bootimg.build_image(header, Path(kernel).read_bytes(), ramdisk)
     if len(image) > LIMIT:
         raise ValueError("the boot image is %d bytes, the bootloader is known to start %d" % (len(image), LIMIT))

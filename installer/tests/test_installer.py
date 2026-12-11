@@ -1,0 +1,250 @@
+"""python -B installer/tests/test_installer.py: what can be tried without a watch."""
+
+import ast
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "scripts"))
+
+import ext4                                                 # noqa: E402
+import lang                                                 # noqa: E402
+import mkext4                                               # noqa: E402
+import motoactv                                             # noqa: E402
+import recipe                                               # noqa: E402
+from mkext4 import Node                                     # noqa: E402
+
+
+class Language(unittest.TestCase):
+    def test_every_text_has_korean_with_the_same_blanks(self):
+        import re
+        for name in ("motoactv.py", "gui.py"):
+            for node in ast.walk(ast.parse((HERE / name).read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("Problem", "say", "step", "tr") and node.args:
+                    text = node.args[0]
+                    for c in ([text] if isinstance(text, ast.Constant) else []):
+                        self.assertIn(c.value, lang.KO, name)
+        for english, korean in lang.KO.items():
+            blanks = r"%-?\d*[sd]"
+            self.assertEqual(re.findall(blanks, english), re.findall(blanks, korean), english)
+
+    def test_korean(self):
+        motoactv.LANGUAGE = "ko"
+        try:
+            self.assertEqual(str(motoactv.Problem("%s is not a boot image.", "x")), "x 파일은 부팅 이미지가 아닙니다.")
+        finally:
+            motoactv.LANGUAGE = "en"
+
+
+class Images(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.image = os.path.join(self.folder.name, "image")
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def tree(self):
+        root = Node.dir(0o755)
+        root.put("bin", Node.dir(0o755, 0, 2000))
+        root.put("bin/big", Node.file(bytes(range(256)) * 80000, 0o755, 0, 2000))     # over a block group's tables
+        root.put("bin/small", Node.file(b"abc", 0o640, 1000, 70000))
+        root.put("bin/link", Node.link("small"))
+        root.put("bin/long", Node.link("x" * 100))
+        root.put("many", Node.dir())
+        for i in range(400):
+            root.put("many/%03d-%s" % (i, "n" * 40), Node.file(b"%d" % i))
+        return root
+
+    def test_round_trip(self):
+        for options in ({}, {"size": 400 << 20, "journal": 4 << 20, "label": "x"}):
+            mkext4.write(self.tree(), self.image, **options)
+            got, want = dict(mkext4.load(self.image).walk()), dict(self.tree().walk())
+            self.assertEqual(sorted(got), sorted(want))
+            for path, node in want.items():
+                for field in ("kind", "mode", "uid", "gid"):
+                    self.assertEqual(getattr(got[path], field), getattr(node, field), path)
+                self.assertEqual(got[path].data, node.data, path)
+
+    def test_the_same_every_time(self):
+        mkext4.write(self.tree(), self.image)
+        first = Path(self.image).read_bytes()
+        mkext4.write(self.tree(), self.image)
+        self.assertEqual(first, Path(self.image).read_bytes())
+
+    def test_too_small(self):
+        with self.assertRaises(ValueError):
+            mkext4.write(self.tree(), self.image, size=1 << 20)
+
+
+class Ramdisk(unittest.TestCase):
+    def test_platform_independent_gzip_header(self):
+        import gzip
+        import slotimage
+        data = b"newc fixture" * 4096
+        packed = slotimage.compress_ramdisk(data)
+        self.assertEqual(packed[:10], bytes.fromhex("1f8b08000000000002ff"))
+        self.assertEqual(gzip.decompress(packed), data)
+
+
+class Recipes(unittest.TestCase):
+    def test_commands(self):
+        root = Node.dir()
+        root.put("a", Node.file(b"\x01\x02\x03"))
+        recipe.apply(root, "# x\npatch /a 0x1 02 ff\ncopy /a /b\nmkdir /d\nadd f /d/f 0644 1 2\nrm /a\nrm /none\n",
+                     lambda path: b"new " + path.encode())
+        self.assertEqual(root.get("/b").data, b"\x01\xff\x03")
+        self.assertIsNone(root.get("/a"))
+        self.assertEqual((root.get("/d/f").data, root.get("/d/f").uid, root.get("/d/f").gid), (b"new f", 1, 2))
+
+    def test_other_bytes_than_expected(self):
+        root = Node.dir()
+        root.put("a", Node.file(b"\x01"))
+        with self.assertRaises(recipe.RecipeError):
+            recipe.apply(root, "patch /a 0 02 03", None)
+
+
+class FakeWatch:
+    """A watch that answers motoactv.Watch's questions, with partitions in memory."""
+
+    serial = "x"
+
+    def __init__(self, boot=b"ANDROID!", recovery=b"ANDROID!", level=100, warm=300, media="mmcblk1p22"):
+        self.flash = {"mmcblk1p12": bytearray(boot.ljust(8 << 20, b"\0")), "mmcblk1p13": bytearray(recovery.ljust(9 << 20, b"\0"))}
+        self.level, self.warm, self.media, self.files, self.broken = level, warm, media, {}, False
+
+    def partitions(self):
+        return {"boot": ("mmcblk1p12", 8 << 20), "recovery": ("mmcblk1p13", 9 << 20), "emstorage": (self.media, 7 << 30)}
+
+    def stock(self):
+        return True
+
+    def head(self, name):
+        return bytes(self.flash[self.partitions()[name][0]][:2048])
+
+    def battery(self):
+        return self.level
+
+    def temperature(self):
+        return self.warm / 10
+
+    def sh(self, command, timeout=60):
+        if command == "id":
+            return "uid=0(root)"
+        if command.startswith("busybox md5sum /dev/null"):
+            return "d41d8cd98f00b204e9800998ecf8427e  /dev/null"
+        if command == "cat /proc/mounts":
+            return "/dev/block/x /mnt/sdcard vfat rw"
+        if command.startswith("busybox dd if=" + motoactv.STAGE):
+            data = self.files[motoactv.STAGE]
+            self.flash["mmcblk1p13"][:len(data)] = data if not self.broken else bytes(len(data))
+        return ""
+
+    def push(self, local, remote, timeout=0):
+        self.files[remote] = Path(local).read_bytes()
+
+    def pull(self, remote, local, timeout=0):
+        Path(local).write_bytes(self.flash[remote.rsplit("/", 1)[1]])
+
+    def md5(self, path, timeout=0):
+        import hashlib
+        data = self.files[path] if path in self.files else self.flash[path.rsplit("/", 1)[1]]
+        return hashlib.md5(data).hexdigest()
+
+    must_be_ready = motoactv.Watch.must_be_ready
+    must_have_power = motoactv.Watch.must_have_power
+
+
+class Guards(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.places = motoactv.Places(self.folder.name)
+        self.places.make()
+        self.image = Path(self.folder.name) / "slot.img"
+        self.image.write_bytes(b"ANDROID!" + b"new" * 1000)
+        motoactv.show, self.shown = (lambda text: None), motoactv.show
+
+    def tearDown(self):
+        motoactv.show = self.shown
+        self.folder.cleanup()
+
+    def test_ready(self):
+        FakeWatch().must_be_ready()
+
+    def test_wear_in_the_boot_partition_is_refused(self):
+        with self.assertRaisesRegex(motoactv.Problem, "only way back"):
+            FakeWatch(boot=b"ANDROID!" + bytes(60) + motoactv.PORT_MARK).must_be_ready()
+
+    def test_header_read_never_stages_a_file(self):
+        from unittest.mock import Mock
+        watch = Mock()
+        watch.partitions.return_value = {"boot": ("mmcblk1p12", 8 << 20)}
+        head = (b"ANDROID!" + motoactv.PORT_MARK).ljust(2048, b"\0")
+        watch.sh.return_value = head.hex()
+        self.assertEqual(motoactv.Watch.head(watch, "boot"), head)
+        watch.sh.assert_called_once_with(
+            """busybox hexdump -v -n 2048 -e '1/1 "%02x"' /dev/block/mmcblk1p12""")
+        for truncated in ("", head[:64].hex(), "x" * 4096):
+            watch.sh.return_value = truncated
+            with self.assertRaises(motoactv.Problem):
+                motoactv.Watch.head(watch, "boot")
+
+    def test_protected_layout_refused_at_partition_writer(self):
+        watch = FakeWatch(boot=b"ANDROID!" + motoactv.PORT_MARK, recovery=b"ANDROID!stock")
+        before = bytes(watch.flash["mmcblk1p13"])
+        with self.assertRaisesRegex(motoactv.Problem, "only way back"):
+            motoactv.write_partition(watch, self.places, "recovery", self.image)
+        self.assertEqual(bytes(watch.flash["mmcblk1p13"]), before)
+        self.assertEqual(watch.files, {})
+
+    def test_another_partition_table_is_refused(self):
+        with self.assertRaisesRegex(motoactv.Problem, "mmcblk1p22"):
+            FakeWatch(media="mmcblk1p23").must_be_ready()
+
+    def test_low_or_warm(self):
+        for watch in (FakeWatch(level=59), FakeWatch(warm=390)):
+            with self.assertRaises(motoactv.Problem):
+                watch.must_have_power()
+
+    def test_write(self):
+        watch = FakeWatch(recovery=b"ANDROID!" + b"old" * 4000)
+        old = bytes(watch.flash["mmcblk1p13"])
+        motoactv.write_partition(watch, self.places, "recovery", self.image)
+        new, data = bytes(watch.flash["mmcblk1p13"]), self.image.read_bytes()
+        self.assertEqual(new[:len(data)], data)
+        self.assertEqual(new[8192:], old[8192:])
+        self.assertEqual(next(self.places.before.iterdir()).read_bytes(), old)
+
+    def test_only_the_recovery_partition(self):
+        for name in ("boot", "pds", "cid"):
+            with self.assertRaises(motoactv.Problem):
+                motoactv.write_partition(FakeWatch(), self.places, name, self.image)
+
+    def test_a_bad_write_is_noticed(self):
+        watch = FakeWatch()
+        watch.broken = True
+        with self.assertRaisesRegex(motoactv.Problem, "Do not start the recovery"):
+            motoactv.write_partition(watch, self.places, "recovery", self.image)
+
+    def test_backup_from_before_the_port(self):
+        import json
+        watch = FakeWatch()
+        for name, data in (("20260102-000000", motoactv.PORT_MARK), ("20260103-000000", b"original")):
+            folder = self.places.backups / name
+            folder.mkdir()
+            (folder / "r.img").write_bytes(b"ANDROID!" + data)
+            (folder / "backup.json").write_text(json.dumps({
+                "watch": motoactv.fingerprint(watch), "complete": True, "partitions": {"recovery": {"file": "r.img"}}}))
+        self.assertEqual(motoactv.the_backup(self.places, watch)[0].name, "20260103-000000")
+        other = FakeWatch()
+        other.serial = "y"
+        with self.assertRaises(motoactv.Problem):
+            motoactv.the_backup(self.places, other)
+
+
+if __name__ == "__main__":
+    unittest.main()

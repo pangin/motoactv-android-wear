@@ -109,7 +109,11 @@ def load(image):
             n.data = fs.read(ino)
         return n
 
-    root = node(fs.inode(2))
+    try:
+        root = node(fs.inode(2))
+    finally:
+        fs.m.close()
+        fs.f.close()
     root.children.pop("lost+found", None)
     return root
 

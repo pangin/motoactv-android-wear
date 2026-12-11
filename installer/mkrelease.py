@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PARTS = ("zImage", "slotguard", "wear-dns", "faces.apk", "actv-updates.apk", "actv-start.apk")
-FILES = ("installer/motoactv.py", "installer/mkext4.py", "installer/recipe.py", "installer/slotimage.py",
+FILES = ("installer/gui.py", "installer/lang.py", "installer/motoactv.py", "installer/mkext4.py", "installer/recipe.py", "installer/slotimage.py",
          "scripts/ext4.py", "scripts/bootimg.py", "scripts/zipentry.py", "scripts/hci2bts.py", "scripts/unpack-donor.py",
          "transplant/", "slot/kgw42n/", "slot/dnsrelay/init.actv-wear-dns.rc", "slot/dnsrelay/wear-dns-start.sh",
          "docs/safety.md", "donors.tsv", "LICENSE")

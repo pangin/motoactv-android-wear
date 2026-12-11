@@ -270,13 +270,13 @@ class Watch:
     def head(self, partition):
         """The header of the boot image in a partition."""
         device, _size = self.partitions()[partition]
-        with tempfile.TemporaryDirectory() as folder:
-            remote = "/dev/.actv-head"
-            self.sh("busybox dd if=/dev/block/%s of=%s bs=2048 count=1 2>/dev/null" % (device, remote))
-            local = Path(folder) / "head"
-            self.pull(remote, local)
-            self.sh("busybox rm -f " + remote)
-            return local.read_bytes()
+        if not re.fullmatch(r"mmcblk1p[0-9]+", device):
+            raise Problem("This watch does not name its partitions the way the others do.")
+        header = self.sh("""busybox hexdump -v -n 2048 -e '1/1 "%02x"' /dev/block/""" + device)
+        if not re.fullmatch(r"[0-9a-fA-F]{4096}", header):
+            raise Problem("Could not read the partition header. Check the USB connection.")
+        return bytes.fromhex(header)
+
 
     def must_be_ready(self):
         if not self.stock():
@@ -501,8 +501,9 @@ def cmd_build(places, args, watch=None):
     step("Data image and battery calibration")
     raw = places.images / "data.img"
     mkext4.write(mkext4.Node.dir(0o771, 1000, 1000), raw, size=DATA_MIB << 20, journal=16 << 20, label="actv-data")
-    with open(raw, "rb") as source, gzip.open(str(places.images / "data.img.gz"), "wb", 6) as out:
-        shutil.copyfileobj(source, out, 1 << 20)
+    with open(raw, "rb") as source, (places.images / "data.img.gz").open("wb") as packed:
+        with gzip.GzipFile(filename="", fileobj=packed, mode="wb", compresslevel=6, mtime=0) as out:
+            shutil.copyfileobj(source, out, 1 << 20)
     sums = {"data": digest(raw)}
     raw.unlink()
     pds = mkext4.load(folder / info["partitions"]["pds"]["file"])
@@ -513,7 +514,7 @@ def cmd_build(places, args, watch=None):
             raise Problem("The battery calibration is not in the backup. Without it the watch would not charge.")
         (places.images / "battd" / name).write_bytes(node.data)
     sums.update(system=digest(places.images / "system.img"), slot=digest(places.images / "slot.img"), watch=info["watch"])
-    (places.images / "images.json").write_text(json.dumps(sums, indent=1))
+    (places.images / "images.json").write_bytes(json.dumps(sums, indent=1).encode("utf-8"))
     say("  built in %s", places.images)
 
 
@@ -542,6 +543,7 @@ def write_partition(watch, places, name, image):
     data = Path(image).read_bytes()
     if data[:8] != b"ANDROID!":
         raise Problem("%s is not a boot image.", image)
+    watch.must_be_ready()
     watch.must_have_power()
     device, size = watch.partitions()[name]
     block = "/dev/block/" + device
