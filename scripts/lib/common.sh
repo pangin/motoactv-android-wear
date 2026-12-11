@@ -100,6 +100,9 @@ need_root() {
 
 battery_pct() { ash 'cat /sys/class/power_supply/battery/capacity' | tr -cd '0-9'; }
 
+# port_image <file>: is this a slot image of the port (slot/kgw42n/build.sh), not a recovery of the watch?
+port_image() { head -c 4096 "$1" | grep -a -q -F actv_clear_fota; }
+
 md5_of() {
   if command -v md5sum >/dev/null 2>&1; then md5sum "$1" | cut -d' ' -f1; else md5 -q "$1"; fi
 }

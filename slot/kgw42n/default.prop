@@ -29,3 +29,11 @@ ro.sf.lcd_density=160
 # ro.product.board stay the donor's "minnow": Android finds the donor's hardware modules by that
 # name (lights.minnow.so drives this watch's backlight).
 ro.product.model=MOTOACTV
+#
+# The always-on screen: off. Android 4.4W keeps drawing a dim clock while the watch dozes. This
+# kernel switches the panel off as soon as Android lets the watch sleep, so nothing is to be seen,
+# and the backlight stays on at 5 of 255 behind it (twenty-fifth attempt). The first is the
+# property behind the switch in Wear's settings, the second Android Wear's exception for a watch
+# on its charger.
+persist.sys.disable_ambient=true
+ro.ambient.enable_when_plugged=false

@@ -75,9 +75,7 @@ while read -r cmd a b rest; do
   # shellcheck disable=SC2086
   "$PY" "$ZIPENTRY" lines "$(hostpath "$TMP/zp")" "$b" "${a#/}" $rest </dev/null > "$TMP/zp.lines" || die "zpatch failed: $a $b"
   [ -s "$TMP/zp.lines" ] || die "zpatch $a $b: nothing to change"
-  while read -r _ p o old new; do
-    "$PY" "$EXT4" patch "$IMG" "$p" "$o" "$old" "$new" </dev/null >/dev/null || die "zpatch failed: $a $b at $o"
-  done < <(tr -d '\r' < "$TMP/zp.lines")
+  "$PY" "$EXT4" apply "$IMG" "$(hostpath "$TMP/zp.lines")" </dev/null >/dev/null || die "zpatch failed: $a $b"
   log "zpatch: $b of $a, $(wc -l < "$TMP/zp.lines" | tr -d ' ') places"
 done < <(recipe)
 
