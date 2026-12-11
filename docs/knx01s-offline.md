@@ -20,7 +20,11 @@ Use Python 3.10+ and the repo's local actv-tools Docker image. Invoke from the r
     P="$(cd ../actv-private && pwd)"
     OTA="$P/work/knx01s-offline/805b44ea505592a98573cf7a4aa9af24974b815d.signed-metallica-KNX01S-from-KGW42N.805b44ea.zip"
     python scripts/reconstruct-knx01s.py "$OTA" "$P/donors/KGW42N/system.img" \
-      "$P" "$P/work/knx01s-offline/repro-new" --assemble actv-tools
+      "$P" "$P/work/knx01s-offline/repro-new" --assemble actv-tools --boot "$P/donors/KGW42N/boot.img"
+
+`--boot` rebuilds KNX01S's `boot.img` too, from KGW42N's and the OTA's patch, checked by SHA-1. Only
+its ramdisk is used, for the slot image. Against KGW42N's it differs in `default.prop`,
+`init.minnow.rc`, `init.mmi.boot.sh` and `sbin/healthd`.
 
 Use the stock minnow donor, **not** the modified W.1 MOTOACTV system. The output directory must
 not exist. Without --assemble, the script only writes staging files, an ownership/mode recipe,
