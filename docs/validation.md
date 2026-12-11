@@ -543,3 +543,18 @@ between the recovery slot and the system image. Stock was already running; with
 the cable back the separate restore finished, and every hash matched at
 14:22:59.
 
+### 2026-12-11, 14:29: an alert wakes the sleeping watch
+
+The same images, one start: home at 83 s, phone linked at 333 s. The cable was
+out from 14:35:50 to 14:43:42. Stock 2.3.4 came back, and every hash matched at
+14:48:14.
+
+| Alert on the phone | The watch, by its own log (its clock 4 s behind) |
+|---|---|
+| 14:38:23 | out of suspend, screen on 14:38:19 to 14:38:25 |
+| 14:40:56 | out of suspend, screen on 14:40:52 to 14:40:59 |
+| 14:42:52 | out of suspend, screen on 14:42:50 to 14:42:57 |
+
+**Pass**, three out of three, and seen by the person holding it. The alert was a
+notification of high importance with a sound. Each time the watch went back to
+sleep by itself. With the cable back, adb answered and the battery read Full, 100 %.
