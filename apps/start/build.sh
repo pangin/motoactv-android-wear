@@ -38,13 +38,27 @@ java -cp "$(hostpath "$R8")" com.android.tools.r8.D8 --min-api 10 --lib "$(hostp
 jar uf "$(hostpath "$W/start.apk")" -C "$(hostpath "$W/dex")" classes.dex
 
 # A local developer key. Android 2.3 knows SHA-1 digests only, which today's Java signs with but
-# no longer accepts, so jarsigner is not asked to verify.
+# no longer accepts, so jarsigner is not asked to verify. Nor can Android 2.3 read the signature
+# block today's jarsigner writes, which has signed attributes (INSTALL_PARSE_FAILED_NO_CERTIFICATES
+# on the watch, 2026-12-11): openssl writes that block again, over the same file, without them.
+command -v openssl >/dev/null 2>&1 || die "openssl not found"
 KEY="$T/actv-start.jks"
 umask 077
 [ -s "$KEY" ] || keytool -genkeypair -keystore "$(hostpath "$KEY")" -storepass actvdebug -keypass actvdebug \
   -alias start -keyalg RSA -keysize 2048 -sigalg SHA1withRSA -validity 10950 -dname 'CN=MOTOACTV Start local' >/dev/null 2>&1
 jarsigner -keystore "$(hostpath "$KEY")" -storepass actvdebug -keypass actvdebug \
   -sigalg SHA1withRSA -digestalg SHA1 "$(hostpath "$W/start.apk")" start >/dev/null 2>&1
-jar tf "$(hostpath "$W/start.apk")" | grep -q '^META-INF/START.RSA' || die "not signed"
+mkdir "$W/sign"
+(
+  cd "$W/sign"
+  jar xf "$(hostpath "$W/start.apk")" META-INF/START.SF META-INF/START.RSA
+  keytool -importkeystore -srckeystore "$(hostpath "$KEY")" -srcstorepass actvdebug -srcalias start \
+    -destkeystore key.p12 -deststoretype PKCS12 -deststorepass actvdebug -noprompt >/dev/null 2>&1
+  openssl pkcs12 -in key.p12 -passin pass:actvdebug -nodes -nocerts -out key.pem 2>/dev/null
+  openssl pkcs12 -in key.p12 -passin pass:actvdebug -nokeys -clcerts -out cert.pem 2>/dev/null
+  openssl smime -sign -binary -noattr -md sha1 -in META-INF/START.SF -signer cert.pem -inkey key.pem \
+    -outform DER -out META-INF/START.RSA
+  jar uf "$(hostpath "$W/start.apk")" META-INF/START.RSA
+) || die "not signed"
 cp "$W/start.apk" "$OUT"
 ok "$OUT: $(wc -c < "$OUT" | tr -d ' ') bytes"
