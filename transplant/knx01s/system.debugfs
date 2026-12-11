@@ -36,8 +36,8 @@ patch /priv-app/ClockworkSetup.odex 0x7bff4 7100600d0000f810930000000e00 1201fa2
 
 # -- Moto 360 features this watch cannot use 
 # The Moto 360's updater moved to classes2.dex. Its receiver does nothing (return-void, and
-# no-ops so that the entry packs no longer than it was), its service ends at once (const/4 v0, 2;
-# return v0: START_NOT_STICKY).
+# no-ops so that the entry packs no longer than it was). Its service, should something else start
+# it, does nothing (const/4 v0, 2; return v0: START_NOT_STICKY).
 zpatch /priv-app/PrebuiltGmsCoreForClockworkWearable.apk classes2.dex 8 f324e29b 09136a68 0x23ea64 12101a0194302202d7191a03614b7020a59232006e20ad9272000c026e10b49202000c027120801721007100053000000c01380714006e10133001000c016e10b30107000c026e20749221000a01380106007130745a7600 0e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 0x23f440 170000974901 12200f000000
 # "OK Google": the watch has no microphone.
 patch /priv-app/ClockworkHomeGoogle.odex 0x30 402e516b 082d03e1
