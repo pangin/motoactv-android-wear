@@ -6,6 +6,19 @@
 닫힌 빌드는 ClockworkMod에서 zip으로 합니다("From the recovery"). 순정으로 완전히 되돌리려면
 `scripts/to-stock.sh` 한 줄이면 됩니다("Back to the stock firmware").
 
+## PC installer window
+
+From a checkout or the extracted PC package, run `python installer/gui.py`
+with Python 3.8 or later and Tk. The window follows the Windows UI language
+or the system locale. Set `ACTV_LANG=ko` or `ACTV_LANG=en` to override it.
+Opening the window leaves the installer idle. Check, backup, build and
+install use the same command implementations as the CLI.
+
+The supported layout has stock boot in p12. The installer refuses a watch
+with Wear in p12 because p13 can hold its only stock boot image. The
+[PC validation record](installer-validation.md) describes the offline build
+and the simulated partition checks for that layout.
+
 ## What "installed" means
 
 | Where | What | Written by |
