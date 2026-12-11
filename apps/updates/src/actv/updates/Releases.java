@@ -14,27 +14,32 @@ final class Releases {
     static final String PAGE = "https://github.com/" + REPO + "/releases";
     static final int MAX_BYTES = 256 * 1024;
     private static final Charset UTF8 = Charset.forName("UTF-8");
-    private static final Pattern TAG = Pattern.compile("motoactv-w1-([1-9][0-9]{0,5})");
+    private static final Pattern TAG = Pattern.compile("motoactv-w([12])-([1-9][0-9]{0,5})");
 
-    static int number(Object tag) {
+    /** The releases a build follows: 1 for 4.4W.1, 2 for 4.4W.2, 0 for a build without any. */
+    static int line(String buildId) {
+        return "KGW42N".equals(buildId) ? 1 : "KNX01S".equals(buildId) ? 2 : 0;
+    }
+
+    static int number(Object tag, int line) {
         if (!(tag instanceof String)) return 0;
         Matcher match = TAG.matcher((String) tag);
-        return match.matches() ? Integer.parseInt(match.group(1)) : 0;
+        return match.matches() && Integer.parseInt(match.group(1)) == line ? Integer.parseInt(match.group(2)) : 0;
     }
 
-    static String tag(int number) {
+    static String tag(int number, int line) {
         if (number < 1 || number > 999999) throw new IllegalArgumentException("Invalid release number");
-        return "motoactv-w1-" + number;
+        return "motoactv-w" + line + "-" + number;
     }
 
-    static String releaseOffer(int latest, int current) {
-        String heading = current == 0 ? "Published W.1 release" : "Update available";
-        return heading + "\n" + tag(latest) + "\nReview on PC.";
+    static String releaseOffer(int latest, int current, int line) {
+        String heading = current == 0 ? "Published W." + line + " release" : "Update available";
+        return heading + "\n" + tag(latest, line) + "\nReview on PC.";
     }
 
-    static int stable(Object tag, Object draft, Object prerelease, Object publishedAt) {
+    static int stable(Object tag, Object draft, Object prerelease, Object publishedAt, int line) {
         return Boolean.FALSE.equals(draft) && Boolean.FALSE.equals(prerelease)
-            && publishedAt instanceof String && !((String) publishedAt).isEmpty() ? number(tag) : 0;
+            && publishedAt instanceof String && !((String) publishedAt).isEmpty() ? number(tag, line) : 0;
     }
 
     static String read(InputStream stream, int limit, long deadlineNanos) throws IOException {

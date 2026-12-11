@@ -23,7 +23,9 @@ import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLException;
 
 public final class Updates extends Activity {
-    private static final String INSTALLED = "/system/etc/actv-w1-release";
+    // The releases of the build that runs (Releases.line).
+    private static final int LINE = Releases.line(Build.ID);
+    private static final String INSTALLED = "/system/etc/actv-w" + LINE + "-release";
     private static final String GMS = "com.google.android.gms";
     private static final int MINT = 0xff1ce8b5;
     private Resources stock;
@@ -41,7 +43,7 @@ public final class Updates extends Activity {
         } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
             // A separate app-only build can still show its own equivalent controls.
         }
-        eligible = "KGW42N".equals(Build.ID) && "MOTOACTV".equalsIgnoreCase(Build.MODEL);
+        eligible = LINE != 0 && "MOTOACTV".equalsIgnoreCase(Build.MODEL);
 
         surface = new FrameLayout(this);
         surface.setBackgroundColor(Color.WHITE);
@@ -80,7 +82,7 @@ public final class Updates extends Activity {
             retry.setOnClickListener(v -> startCheck());
             startCheck();
         } else {
-            showResult("For MOTOACTV 4.4W.1 only.");
+            showResult("For MOTOACTV Wear 4.4W only.");
         }
     }
 
@@ -137,7 +139,7 @@ public final class Updates extends Activity {
         request = new AsyncTask<Void, Void, String>() {
             @Override protected String doInBackground(Void... unused) {
                 try {
-                    GitHubClient.Feed page = GitHubClient.latest();
+                    GitHubClient.Feed page = GitHubClient.latest(LINE);
                     if (page.count == 0) {
                         Log.i("ActvUpdates", "terminal empty-feed");
                         return "No published releases found.";
@@ -145,11 +147,11 @@ public final class Updates extends Activity {
                     int latest = page.latest;
                     if (latest == 0) {
                         Log.i("ActvUpdates", "terminal no-matching-release");
-                        return "No stable W.1 release on this page.";
+                        return "No stable W." + LINE + " release on this page.";
                     }
                     Log.i("ActvUpdates", "terminal release-found");
                     int current = installed();
-                    if (latest > current) return Releases.releaseOffer(latest, current);
+                    if (latest > current) return Releases.releaseOffer(latest, current, LINE);
                     if (latest == current) {
                         return stockText("system_update_no_update_content_text", "System is up to date.");
                     }
@@ -190,7 +192,7 @@ public final class Updates extends Activity {
     private static int installed() {
         try (FileInputStream file = new FileInputStream(INSTALLED)) {
             String tag = Releases.read(file, 40, System.nanoTime() + TimeUnit.SECONDS.toNanos(1));
-            return Releases.number(tag.trim());
+            return Releases.number(tag.trim(), LINE);
         } catch (IOException ignored) {
             return 0;
         }

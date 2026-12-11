@@ -28,11 +28,11 @@ final class GitHubClient {
         }
     }
 
-    static Feed latest() throws IOException {
+    static Feed latest(int line) throws IOException {
         URL url = new URL(Releases.API);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         try {
-            return fetch(url, null, deadline);
+            return fetch(url, null, deadline, line);
         } catch (SSLException stockError) {
             boolean missingAnchor = stockError instanceof SSLHandshakeException
                     && GitHubTrust.missingStockAnchor((SSLHandshakeException) stockError);
@@ -46,7 +46,7 @@ final class GitHubClient {
                 throw error;
             }
             try {
-                return fetch(url, fallback, deadline);
+                return fetch(url, fallback, deadline, line);
             } catch (SSLException error) {
                 logTls("fallback handshake", error);
                 throw error;
@@ -63,7 +63,7 @@ final class GitHubClient {
         android.util.Log.w("ActvUpdates", classes.toString());
     }
 
-    private static Feed fetch(URL url, SSLSocketFactory fallback, long deadline) throws IOException {
+    private static Feed fetch(URL url, SSLSocketFactory fallback, long deadline, int line) throws IOException {
         if (!GitHubTrust.approvedEndpoint(url)) throw new SSLException("Unexpected update endpoint");
         long remaining = deadline - System.nanoTime();
         if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Request interrupted");
@@ -90,7 +90,7 @@ final class GitHubClient {
             if (code != 200) throw new IOException("GitHub HTTP " + code);
             if (connection.getContentLength() > Releases.MAX_BYTES) throw new IOException("Response too large");
             try (InputStream stream = connection.getInputStream()) {
-                Feed page = latestFromJson(Releases.read(stream, Releases.MAX_BYTES, deadline));
+                Feed page = latestFromJson(Releases.read(stream, Releases.MAX_BYTES, deadline), line);
                 android.util.Log.i("ActvUpdates", fallback == null
                         ? "stock HTTP 200 feed verified" : "fallback HTTP 200 feed verified");
                 return page;
@@ -108,7 +108,7 @@ final class GitHubClient {
         InvalidFeed() { super("Unexpected release response"); }
     }
 
-    static Feed latestFromJson(String input) throws IOException {
+    static Feed latestFromJson(String input, int line) throws IOException {
         try (JsonReader reader = new JsonReader(new StringReader(input))) {
             int latest = 0;
             int count = 0;
@@ -152,7 +152,7 @@ final class GitHubClient {
                 if (tag == null || draft == null || prerelease == null || !sawPublished) {
                     throw new InvalidFeed();
                 }
-                latest = Math.max(latest, Releases.stable(tag, draft, prerelease, publishedAt));
+                latest = Math.max(latest, Releases.stable(tag, draft, prerelease, publishedAt, line));
             }
             reader.endArray();
             if (reader.peek() != JsonToken.END_DOCUMENT) throw new InvalidFeed();
