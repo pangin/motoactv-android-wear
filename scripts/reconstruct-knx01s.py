@@ -19,6 +19,9 @@ import zlib
 from ext4 import Ext4
 
 OTA_SHA256 = "183ac30db771b032ce75064bbf79d12c9ffb42c2fac72479bea0fd17ac9b4469"
+BASE_BOOT_SHA1 = "19549de458a0d78e34dc7baf37a0155416f163e5"
+BOOT_SHA1 = "fe0b36cb6f75d3de22f69560a647ca2278f4764f"
+BOOT_SIZE = 4450304
 DONOR_SHA256 = "3f213d695e0f1f5a8b15cf25a3f48a66eb00326d8c6e0389aaba70c290d14446"
 SOURCE = "motorola/metallica/minnow:4.4W.1/KGW42N/1387258:user/release-keys"
 TARGET = "motorola/metallica/minnow:4.4W.2/KNX01S/1526154:user/release-keys"
@@ -214,6 +217,19 @@ def restore(ota, donor, private, output, tools_image=None):
 
 
 
+def restore_boot(ota, base, output):
+    """KNX01S's boot.img, for the ramdisk in it: slot/kgw42n/build.sh --build KNX01S takes it."""
+    require(hash_path(ota) == OTA_SHA256, "unexpected OTA SHA-256")
+    old = base.read_bytes()
+    require(sha1(old).hexdigest() == BASE_BOOT_SHA1, "unexpected pristine KGW42N boot.img")
+    with zipfile.ZipFile(ota) as z:
+        new = imgdiff(old, z.read("patch/boot.img.p"), BOOT_SIZE)
+    require(sha1(new).hexdigest() == BOOT_SHA1, "unexpected KNX01S boot.img")
+    with output.open("xb") as file:
+        file.write(new)
+    print(f"{output}: {len(new)} bytes, SHA-1 {BOOT_SHA1}. Not for flashing: it is the Moto 360's.")
+
+
 def hash_path(path):
     digest = sha256()
     with path.open("rb") as file:
@@ -268,8 +284,11 @@ def main():
     parser.add_argument("private", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--assemble", metavar="TOOLS_IMAGE", help="also assemble and validate ext4 with this Docker image")
+    parser.add_argument("--boot", type=Path, metavar="KGW42N_BOOT", help="also rebuild KNX01S's boot.img from KGW42N's, as boot.img in the output directory")
     args = parser.parse_args()
     restore(args.ota, args.donor, args.private, args.output, args.assemble)
+    if args.boot is not None:
+        restore_boot(args.ota, args.boot, args.output / "boot.img")
 
 
 if __name__ == "__main__":
