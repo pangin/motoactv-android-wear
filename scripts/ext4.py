@@ -8,13 +8,16 @@
   ext4.py extract  <image> <path> <output>  copy one file out
   ext4.py patch    <image> <path> <offset> <old hex> <new hex>
                                             replace bytes of one file where they are stored
+  ext4.py apply    <image> <lines>          the same for a file of "patch <path> <offset> <old hex>
+                                            <new hex>" lines, which may be longer than a command's
+                                            arguments
 
 Standard library only, works the same on Linux, macOS and Windows. It understands what Android
 system images use: extents (ext4, as written by make_ext4fs) and the classic block maps (ext3,
 which is what the MOTOACTV's own system partition is). Extended attributes are not read, so this
 is for looking, not for rebuilding an image.
 
-Every command but `patch` only reads. `patch` writes the new bytes into the data blocks of the
+Every command but `patch` and `apply` only reads. `patch` writes the new bytes into the data blocks of the
 file and nothing else: the bytes found there must be the old ones, old and new have the same
 length, and the inode, its times and its attributes stay as they are. The offset may be given
 as 0x... .
@@ -207,6 +210,39 @@ def describe(fs, path, ino, sha1=False):
     return "\t".join(cols)
 
 
+def patch(image, path, offset, old, new):
+    fs = Ext4(image)
+    offset = int(offset, 0)
+    try:
+        old, new = bytes.fromhex(old), bytes.fromhex(new)
+    except ValueError:
+        sys.exit("old and new bytes are written in hex, two digits a byte")
+    if not old or len(old) != len(new):
+        sys.exit("old and new must have the same length, at least one byte")
+    ino = fs.lookup(path)
+    if ino is None or (ino["mode"] & S_IFMT) != S_IFREG:
+        sys.exit("%s: not a regular file in this image" % path)
+    if offset < 0 or offset + len(old) > ino["size"]:
+        sys.exit("%s: bytes %d..%d are outside the file (%d bytes)" % (path, offset, offset + len(old) - 1, ino["size"]))
+    where = [fs.locate(ino, offset + i) for i in range(len(old))]
+    if None in where:
+        sys.exit("%s: a byte of that range is not stored in a data block" % path)
+    found = bytes(fs.m[w] for w in where)
+    if found == new:
+        print("%s: already %s at 0x%x" % (path, new.hex(), offset))
+        return
+    if found != old:
+        sys.exit("%s: found %s at 0x%x, expected %s" % (path, found.hex(), offset, old.hex()))
+    fs.m.close()
+    fs.f.close()
+    with open(image, "r+b") as f:
+        for w, b in zip(where, new):
+            f.seek(w)
+            f.write(bytes([b]))
+    short = [h if len(h) <= 64 else "%d bytes" % (len(h) // 2) for h in (old.hex(), new.hex())]
+    print("%s: %s -> %s at 0x%x (image offset 0x%x)" % (path, short[0], short[1], offset, where[0]))
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
@@ -244,34 +280,14 @@ def main():
                 f.write(data)
             print("%s: %d bytes" % (args[1], len(data)))
     elif command == "patch" and len(args) == 4:
-        path, offset = args[0], int(args[1], 0)
-        try:
-            old, new = bytes.fromhex(args[2]), bytes.fromhex(args[3])
-        except ValueError:
-            sys.exit("old and new bytes are written in hex, two digits a byte")
-        if not old or len(old) != len(new):
-            sys.exit("old and new must have the same length, at least one byte")
-        ino = fs.lookup(path)
-        if ino is None or (ino["mode"] & S_IFMT) != S_IFREG:
-            sys.exit("%s: not a regular file in this image" % path)
-        if offset < 0 or offset + len(old) > ino["size"]:
-            sys.exit("%s: bytes %d..%d are outside the file (%d bytes)" % (path, offset, offset + len(old) - 1, ino["size"]))
-        where = [fs.locate(ino, offset + i) for i in range(len(old))]
-        if None in where:
-            sys.exit("%s: a byte of that range is not stored in a data block" % path)
-        found = bytes(fs.m[w] for w in where)
-        if found == new:
-            print("%s: already %s at 0x%x" % (path, new.hex(), offset))
-            return
-        if found != old:
-            sys.exit("%s: found %s at 0x%x, expected %s" % (path, found.hex(), offset, old.hex()))
-        fs.m.close()
-        fs.f.close()
-        with open(sys.argv[2], "r+b") as f:
-            for w, b in zip(where, new):
-                f.seek(w)
-                f.write(bytes([b]))
-        print("%s: %s -> %s at 0x%x (image offset 0x%x)" % (path, old.hex(), new.hex(), offset, where[0]))
+        patch(sys.argv[2], *args)
+    elif command == "apply" and len(args) == 1:
+        with open(args[0], encoding="ascii") as f:
+            for line in f:
+                word, *rest = line.split() or [""]
+                if word != "patch" or len(rest) != 4:
+                    sys.exit("%s: not a patch line: %s" % (args[0], line[:80].rstrip()))
+                patch(sys.argv[2], *rest)
     else:
         sys.exit(__doc__)
 

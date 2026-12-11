@@ -1,0 +1,240 @@
+From: motoactv-android-wear
+Subject: [PATCH] gestures: wake and sleep keys from the wrist, a tap and a hand
+
+On the Moto 360 a raised wrist wakes the watch and a hand on the glass sends it to sleep.
+Android Wear gets the one from that watch's sensor hub and the other as a key from its touch
+driver. This watch notices both and tells nobody:
+
+- The sensor processor (MSP430) knows a "screen on" gesture, which the stock firmware offers
+  as "Shake wrist then raise forearm to wake up screen", and a tap. Motorola's driver passes
+  them on as REL_DIAL events, but its interrupt for them is only enabled by an ioctl of the
+  stock firmware's workout code. The parameter msp430.gestures enables it when the
+  processor's firmware is started: 1 for the tap, 2 for the wrist, 3 for both, 0 as before.
+- The touch controller reports a large area, or 14 touches. The driver drops the contacts and
+  goes on. Three such reports within half a second are now taken for a hand. cover_sleeps=0
+  turns that off.
+
+Both press a key, KEY_WAKEUP or KEY_SLEEP, on a new input device, actv-gesture. Android 4.4W's
+Generic.kl knows the two.
+
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -4,6 +4,7 @@
+ 
+ # Each configuration option enables a list of files.
+ 
++obj-y					+= actv_gesture.o
+ obj-$(CONFIG_INPUT_APANEL)		+= apanel.o
+ obj-$(CONFIG_INPUT_ATI_REMOTE)		+= ati_remote.o
+ obj-$(CONFIG_INPUT_ATI_REMOTE2)		+= ati_remote2.o
+--- a/drivers/input/misc/actv_gesture.c
++++ b/drivers/input/misc/actv_gesture.c
+@@ -0,0 +1,69 @@
++/*
++ * motoactv-android-wear: an input device for what the watch is asked to do
++ * without a button. The drivers that notice a gesture, the sensor processor's
++ * and the touch screen's, press KEY_WAKEUP or KEY_SLEEP on it, which Android
++ * Wear knows from the Moto 360. A device of its own, because Android would
++ * otherwise start to read every accelerometer event of the sensor processor's.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++ */
++
++#include <linux/actv_gesture.h>
++#include <linux/init.h>
++#include <linux/input.h>
++#include <linux/jiffies.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++
++/* A hand put on the glass also shakes the watch: no waking right after. */
++#define ACTV_QUIET	(3 * HZ / 2)
++
++static struct input_dev *actv_dev;
++static unsigned long actv_slept;
++static bool actv_quiet;
++
++void actv_gesture_key(unsigned int code)
++{
++	if (!actv_dev)
++		return;
++
++	if (code == KEY_SLEEP) {
++		actv_slept = jiffies;
++		actv_quiet = true;
++	} else if (actv_quiet) {
++		if (time_before(jiffies, actv_slept + ACTV_QUIET))
++			return;
++		actv_quiet = false;
++	}
++
++	printk(KERN_INFO "actv-gesture: key %u\n", code);
++	input_report_key(actv_dev, code, 1);
++	input_sync(actv_dev);
++	input_report_key(actv_dev, code, 0);
++	input_sync(actv_dev);
++}
++EXPORT_SYMBOL_GPL(actv_gesture_key);
++
++static int __init actv_gesture_init(void)
++{
++	struct input_dev *dev = input_allocate_device();
++	int err;
++
++	if (!dev)
++		return -ENOMEM;
++	dev->name = "actv-gesture";
++	input_set_capability(dev, EV_KEY, KEY_SLEEP);
++	input_set_capability(dev, EV_KEY, KEY_WAKEUP);
++	err = input_register_device(dev);
++	if (err) {
++		input_free_device(dev);
++		return err;
++	}
++	actv_dev = dev;
++	return 0;
++}
++module_init(actv_gesture_init);
++
++MODULE_LICENSE("GPL");
+--- a/drivers/input/touchscreen/cyttsp3_core.c
++++ b/drivers/input/touchscreen/cyttsp3_core.c
+@@ -37,6 +37,8 @@
+ #include <linux/input/touch_platform.h>
+ #include <linux/version.h>	/* Required for kernel version checking */
+ #include <linux/firmware.h>	/* This enables firmware class loader code */
++#include <linux/actv_gesture.h>
++#include <linux/moduleparam.h>
+ 
+ #define CY_USE_HW_RESET
+ 
+@@ -1038,6 +1040,32 @@
+ 	cyttsp_dbg(ts, CY_DBG_LVL_2, "%s:\n", __func__);
+ }
+ 
++/*
++ * motoactv-android-wear: a hand on the glass. The controller then reports a
++ * large area, or 14 touches, several times within half a second; a finger
++ * never made it report either (40 minutes of use, 2,865 reports). Android is
++ * asked to switch the screen off.
++ */
++static int cover_sleeps = 1;
++module_param(cover_sleeps, int, 0644);
++
++static void cyttsp_covered(void)
++{
++	static unsigned long first, done;
++	static int count;
++
++	if (!count || time_after(jiffies, first + HZ / 2)) {
++		first = jiffies;
++		count = 0;
++	}
++	if (++count != 3 || !cover_sleeps)
++		return;
++	if (done && time_before(jiffies, done + 2 * HZ))
++		return;
++	done = jiffies;
++	actv_gesture_key(KEY_SLEEP);
++}
++
+ /* read xy_data for all current touches */
+ static int _cyttsp_xy_worker(struct cyttsp *ts)
+ {
+@@ -1120,10 +1148,12 @@
+ 		cur_tch = CY_NTCH;
+ 		cyttsp_dbg(ts, CY_DBG_LVL_3,
+ 			"%s: Large area detected\n", __func__);
++		cyttsp_covered();
+ 	} else if (cur_tch == (CY_NUM_TRK_ID-1)) {
+ 		/* terminate all active tracks */
+ 		cur_tch = CY_NTCH;
+ 		pr_err("%s: Num touch error detected\n", __func__);
++		cyttsp_covered();
+ 	} else if (cur_tch >= CY_NUM_TCH_ID) {
+ 		/* set cur_tch to maximum */
+ 		cyttsp_dbg(ts, CY_DBG_LVL_2,
+--- a/drivers/misc/msp430.c
++++ b/drivers/misc/msp430.c
+@@ -36,6 +36,8 @@
+ 
+ #include <linux/wakelock.h>
+ #include <linux/spi/cpcap.h>
++#include <linux/actv_gesture.h>
++#include <linux/moduleparam.h>
+ 
+ 
+ #define NAME			     "msp430"
+@@ -444,6 +446,38 @@
+ }
+ 
+ 
++/*
++ * motoactv-android-wear: the gestures that wake the watch, as a sum of
++ * GESTURE_TYPE_TAP (1) and GESTURE_TYPE_SCREEN_ON (2, the wrist). Read when
++ * the sensor processor's firmware is started.
++ */
++static unsigned int gestures;
++module_param(gestures, uint, 0644);
++
++static void msp430_start_gestures(struct msp430_data *ps_msp430)
++{
++	unsigned char buff[2];
++
++	ps_msp430->gesture_mask =
++		gestures & (GESTURE_TYPE_TAP | GESTURE_TYPE_SCREEN_ON);
++	if (!ps_msp430->gesture_mask)
++		return;
++
++	buff[0] = GESTURE_MASK;
++	buff[1] = ps_msp430->gesture_mask;
++	if (msp430_i2c_write(ps_msp430, buff, 2) < 0)
++		printk(KERN_ERR "msp430: unable to set the gestures\n");
++	/* The interrupt of every gesture, whatever its name says. */
++	ps_msp430->intp_mask |= M_TAP_TAP;
++	buff[0] = INTERRUPT_MASK;
++	buff[1] = ps_msp430->intp_mask;
++	if (msp430_i2c_write(ps_msp430, buff, 2) < 0)
++		printk(KERN_ERR "msp430: unable to enable the gestures\n");
++	else
++		printk(KERN_INFO "msp430: gestures 0x%x on\n",
++			ps_msp430->gesture_mask);
++}
++
+ static bool check_msp_reset(struct msp430_data *ps_msp430)
+ {
+ 	bool ret = false;
+@@ -909,6 +943,13 @@
+ 			input_sync(ps_msp430->input_dev);
+ 		}
+ 
++		/* Only one that was asked for. */
++		if (buff[0] & gestures) {
++			printk(KERN_INFO "msp430: gesture 0x%x\n", buff[0]);
++			wake_lock_timeout(&ps_msp430->timed_lock, HZ / 2);
++			actv_gesture_key(KEY_WAKEUP);
++		}
++
+ 		/* If ANY_MOTION was enabled, then we were in offmode */
+ 		if (ps_msp430->intp_mask & M_ANY_MOTION) {
+ 			printk(KERN_INFO "%s() Got TAP interrupt; disabling "
+@@ -1336,6 +1377,7 @@
+ 		switch_msp430_mode(NORMALMODE);
+ 		msp430_restart_timers(ps_msp430);
+ 		check_msp_reset(ps_msp430);
++		msp430_start_gestures(ps_msp430);
+ 		break;
+ 	case MSP430_IOCTL_MASSERASE:
+ 		printk(KERN_INFO " In MSP430_IOCTL_MASSERASE\n");
+--- a/include/linux/actv_gesture.h
++++ b/include/linux/actv_gesture.h
+@@ -0,0 +1,7 @@
++#ifndef _LINUX_ACTV_GESTURE_H
++#define _LINUX_ACTV_GESTURE_H
++
++/* motoactv-android-wear: see drivers/input/misc/actv_gesture.c */
++void actv_gesture_key(unsigned int code);
++
++#endif

@@ -42,6 +42,24 @@ public validation log; report satellite counts/fix timing without coordinates.
   the baseline validation. A restored existing bond does not count as a clean first
   pairing. Do not require a pass for features intentionally disabled in W.1.
 
+## Release motoactv-w1-1
+
+The owner closed W.1 on 2026-12-11 and chose to publish with the open points below. The release
+is source and build instructions; no image is published. What was verified was verified with the
+development image on one watch (F100, 8 GB) and one phone (Nexus 6P, Wear OS 2.66).
+
+| Verified on the watch | Not verified |
+|---|---|
+| Start to the home, 75 to 90 s, and the way back to the stock firmware | **The `--release` image**: built and checked on a PC, never started on a watch |
+| First pairing on empty data, reconnection after a restart | Starting Wear without a PC (`apps/start`) |
+| Notifications; waking the unplugged, sleeping watch | "Reset device" |
+| Internet over the phone, the update check with an empty list | The update check with a release in the list |
+| Deep sleep without the cable, waking by a button | Charging from below 100 % under Wear |
+| Cable out and in again | Raising the wrist, tapping; the repair of a black watch face |
+| Clock set by the phone, covering the screen, backlight off when asleep | `slotguard`'s emergency restart; days of wear |
+
+No trial ran longer than 45 minutes. The dated sections below have the evidence.
+
 ## KGW42N (4.4W.1): hardware baseline, 2026-12-06 KST
 
 - With the original setup code, repeated pairing and the Wear handshake worked, but default
@@ -355,3 +373,206 @@ Reported by the owner during the run above; read in the sources, not measured.
 | Raise the wrist to wake | a sensor of type 65536, from the Moto 360's sensor hub; the home registers for it at start | The sensor module does not list one. The MSP430's driver reports a screen-on gesture and a tap (`REL_DIAL` 13 and 11), but only with an interrupt that nothing enables here. The stock firmware has such a setting: shake the wrist, then raise the forearm. |
 | Cover the screen to sleep | key 142 from the touch driver (`atmxt-i2c.kl`) | The touch driver notices a large area, drops the contacts and reports nothing. |
 | Touch to wake | a touch controller that stays awake, and `touch.wake = 1` in its `.idc` | The driver puts the controller into deep sleep when the screen goes off. The MSP430's tap may do instead. |
+
+### Fixes built on December 10, before their first run
+
+Kernel `wear-4.4` with patch 0008, 2,972,440 bytes, no warning from the
+changed files. The two new scripts were run by the donor's own shell and
+toolbox under ARM emulation.
+
+| Fault | Change | To be seen on the watch |
+|---|---|---|
+| The watch face stays black after a start | Not fixed at its root. Read in the GPU's window library, not measured: a failure with one buffer would stay with the display until it is made anew, which fits; why a buffer fails is open. `recover-face.sh` looks for that five times in the first three minutes and starts the home again. | a start in which it happens |
+| The always-on screen leaves the backlight on behind a dark panel | Switched off (`default.prop`); turning it on from the watch or the phone is undone. | backlight 0 when the screen goes off |
+| "Reset device" resets nothing | The command is kept in the data image, and `/data` is emptied at the next start of Wear. | one reset |
+| Android lists a microphone, a compass and Bluetooth low energy | Taken out of the feature list. | `pm list features` |
+| The clock starts in 2012 or 2014 after a hard power-off | No change. The home asks the phone for the time when it connects and sets it without a limit. The run at 14:39 went from 35 s wrong to 1 s within seconds of its connection. | a start with a wrong clock |
+| Wrist, hand and tap | Kernel patch 0008. | each gesture, and how often a tap wakes the watch by mistake |
+
+The light sensor works. Under the stock firmware it read 5 in a room, its
+lowest value, and 514 to 745 (2,600 to 3,700 lux) with a torch held to the
+glass.
+
+The commands of [`install.md`](install.md) gave the tested system image, file
+by file, except for the changes above and a newer build of the update checker.
+
+### 2026-12-10, 22:35: the fixes and the gestures on the watch
+
+The trial recovery `63045082a37bde9bb8828963acadfd94ef2685319dc840d6ee633df2bd27f3f3`
+with kernel patch 0008, 600 s, no hang, 32 °C at most. Stock 2.3.4 came back
+and every hash matched at 22:48:11.
+
+| What | Result |
+|---|---|
+| The donor's updater off from the start | **pass**: off by itself when first looked at, 77 s after the restart. `/cache` held 0 throughout. |
+| Features that are not there | **pass**: no microphone, compass or low-energy Bluetooth among the 15 listed. |
+| Always-on screen | **pass**: asleep, with the backlight at 0. |
+| A wrong clock | **pass**: set to 2014 by the test at 82 s. The phone connected at 22:41:16 and the clock was right by 22:41:26, without help. |
+| A hand on the glass | **pass**, seen once: the key 60 ms after the first report, the screen off 0.8 s later. |
+| Raised wrist, tap | **not seen**: the sensor processor raised no interrupt in the whole run. Its registers held what patch 0008 writes (interrupts 0x04, gestures 0x03). See below. |
+| Reconnection, notification text, update check | pass, at 339, 349 and 354 s. The phone tries again every 256 s, hence the late connection. |
+| The menu route | not judged: the watch was asleep and the snapshots are black. |
+| Black face | not seen. The detector could not have seen it: it called `logcat`, which cannot read this kernel's log. It reads the log itself since; tested on a PC with real records. |
+| "Reset device" | not tried. |
+
+A notification at 22:41:32 did not switch the sleeping screen on. That is
+Wear's own rule, read in its home afterwards: on the charger, or with
+notifications muted, it neither vibrates nor wakes the screen. Off the charger
+it does both for a notification that has a sound or a vibration. The watch was
+on its cable, so this is open until it is tried without.
+
+For the wrist: under the stock firmware the same processor has the same module
+configuration (0x26) and power mode (0x02), gestures 0x02 and interrupts 0x15.
+It works there. The stock log has "Broadcasting intent for Screen on Gesture"
+at 23:12:05 and 23:17:25 the same evening, and the screen on for three seconds
+each time, though the owner had not noticed it. So the run above does not show
+that patch 0008 fails; it shows that nobody hit the gesture in it. The tap,
+which the stock leaves off, has not been seen anywhere.
+
+### Prepared for a run without the cable, December 11
+
+- `scripts/standby-on-watch.sh` lets a development image sleep and takes the
+  place of `slotguard` and of the PC's temperature guard: back to the stock
+  firmware at 39 °C, after 45 minutes, or when the temperature cannot be read.
+  A sleeping watch does not count the time. Tested with the donor's shell on a
+  PC.
+- The question it is for: does the watch sleep, wake, keep its phone and show
+  notifications, and how fast does the battery drain.
+
+### 2026-12-11, 00:12: half an hour without the cable
+
+The trial recovery `df7eb5330e214cb65f24e7282cd60b4b3cb9a59fa9852b7f2b0b2593816280e1`.
+The cable came out at 00:16:34 and went back in at about 00:50. The guard on
+the watch restarted it into the stock firmware when its 45 minutes were up.
+Every hash matched at 01:07:38.
+
+| What | Result |
+|---|---|
+| The phone's link | **pass**: one session from 00:15:04 to the end. |
+| The guard on the watch | **pass**: back to the stock firmware on time. |
+| Screen off, and on again by its button | pass, by the owner's word; backlight 0 while off. |
+| Deep sleep | **fail**: the watch never suspended. The guard wrote a line every 15 or 16 s to the end; a suspended watch would have left gaps. The processor was idle for 98 % of the time. |
+| Battery | 100 to 90 % in 29 minutes, 4.151 to 4.059 V in 44; the reading moves in steps of 10. 28 to 33 °C. |
+| The cable going back in | **fail**: no USB on the PC, and the battery went on discharging until the restart. |
+| A notification switching the screen on | not tested after all: what `cmd notification post` sends has neither sound nor vibration, and Wear wakes the screen only for one that has. |
+
+Why, see the next run.
+
+### 2026-12-11, 01:18: what keeps it awake, and why the cable is dead
+
+The same image, with `scripts/cable-on-watch.sh` as the guard. The cable was
+out from about 01:30:57 to 01:37:05. Stock 2.3.4 came back by the guard at
+01:39, and every hash matched at 01:42:23.
+
+**The cable.** The kernel noticed it going and coming (`notify_accy`), and
+switched the USB data line off when it came. Nothing switched it on again: that
+takes a mode chosen after the cable is in, which the stock firmware's `usbd`
+does. So the PC saw no watch, and `battd` started no charge. The release of
+the driver's own wake lock when the cable goes is in order.
+`slot/kgw42n/usb-cable.sh` chooses the mode now. Tested with the donor's shell
+on a PC, not on the watch.
+
+**The sleep.** One wake lock of Android's, `PowerManagerService.WakeLocks`, was
+held without a break from 47 s after the start to the last look at 1,213 s.
+With it the kernel cannot suspend. Which app holds it was not recorded. A
+guess: the donor's updater, whose receiver takes a lock at the start that only
+its service gives back, and which is switched off in between, on the first
+start of a data image only. Every trial so far was such a first start.
+The next run confirms it.
+
+### 2026-12-11, 01:53: the updater's wake lock
+
+An image with the cable fix, the cable in all the time, two starts of one data
+image with the stock firmware in between. Stock 2.3.4 came back, and every
+hash matched at 02:09:45.
+
+| | First start | Second start |
+|---|---|---|
+| `SystemUpdateService`'s wake lock | held from 73 s at the latest, the only one left once the screen was off | never seen |
+| Phone | linked | linked |
+| Android's wake locks with the screen off | none after `kill -9` of `com.google.android.gms`, at 292 s | none |
+
+So the guess was right: the lock is left over on the first start only, and
+goes with its process. Play services came back by themselves, and the phone
+linked a minute later.
+
+`AudioIn`, held for Android Wear's home, is there only while the screen is on:
+"OK Google", which listens without a microphone.
+
+By the owner's rule (`transplant/README.md`) both are out of the system image
+now, as code, since the packages around them are needed: the updater's receiver
+and service do nothing, and the home does not start to listen
+(`transplant/kgw42n/system.debugfs`). Checked on a PC: the image built
+by the documented commands differs from the last trial's in those two files
+only, and the changed code decodes.
+
+Not seen: a suspend. The cable's lock and `slotguard`'s were held in both
+starts, as they should be.
+
+### 2026-12-11, 02:53: it sleeps, and the cable works again
+
+The system image without the updater and "OK Google", one start, 78 s to the
+home. The cable was out from 03:07 to 03:16:52. Stock 2.3.4 came back, and
+every hash matched at 03:21:12.
+
+| | Result |
+|---|---|
+| Updater's wake lock, recording with the screen on | gone |
+| Deep sleep without the cable | **pass**: about 537 of 579 s asleep, the longest stretch six minutes, the phone's session live |
+| Waking by a button after that | pass |
+| Cable put back in | **pass**: adb answers at once, USB on line, battery `Full`. At 100 % it does not show a charge |
+| Update check | **fail** by itself, HTTP 200 with an empty list after the home app was restarted by hand |
+| The menu route | not judged: the test sent its taps to a sleeping screen |
+| An alert on the sleeping watch | not tried: the phone's Play Protect refused the app that was to ring |
+
+Why the watch had no Internet: `pm disable` without further ado stops the
+package. `disable-donor-updates.sh` did so to Play services three times, 30 s
+after the start, with the home already bound to it. The home does not bind
+again: each of its calls ran into a timeout after 30 s, and no name resolved.
+After `am force-stop` of the home the check passed in 4 s. On a start with
+nothing to disable this does not happen. The trials before did not show it;
+probably the home bound later than the script ran. Here Play services also had
+to unpack the changed package first. With the updater out of the image the script has no purpose,
+and it is gone.
+
+### 2026-12-11, 03:36: the update check passes by itself
+
+The same system image, the slot image without `disable-donor-updates.sh`, one
+start. Stock 2.3.4 came back, and every hash matched at 03:52:37.
+
+| | Result |
+|---|---|
+| Home, phone | 87 s, linked at 209 s at the latest |
+| Update check | **pass**: HTTP 200 with an empty list, 16 s after the link |
+| The menu route, Settings to the checker | **pass**, with the screen kept on by hand: the test's own pauses are longer than the screen stays lit |
+| An alert on the sleeping watch | not tried: the cable stayed in |
+
+### 2026-12-11, 14:00: the alert again, and a cable pulled during the restore
+
+The same images, one start: home at 77 s, phone linked at 173 s. An alert
+posted on the phone with the cable in was on the watch within the half minute
+it was looked for, and left the sleeping screen dark, as Wear's rule for a
+charging watch says.
+
+Without the cable: still not tried. The request to take it out did not reach
+the person in time, the run gave up after its ten minutes, and the cable came
+out while the stock firmware was being put back. That stopped the restore
+between the recovery slot and the system image. Stock was already running; with
+the cable back the separate restore finished, and every hash matched at
+14:22:59.
+
+### 2026-12-11, 14:29: an alert wakes the sleeping watch
+
+The same images, one start: home at 83 s, phone linked at 333 s. The cable was
+out from 14:35:50 to 14:43:42. Stock 2.3.4 came back, and every hash matched at
+14:48:14.
+
+| Alert on the phone | The watch, by its own log (its clock 4 s behind) |
+|---|---|
+| 14:38:23 | out of suspend, screen on 14:38:19 to 14:38:25 |
+| 14:40:56 | out of suspend, screen on 14:40:52 to 14:40:59 |
+| 14:42:52 | out of suspend, screen on 14:42:50 to 14:42:57 |
+
+**Pass**, three out of three, and seen by the person holding it. The alert was a
+notification of high importance with a sound. Each time the watch went back to
+sleep by itself. With the cable back, adb answered and the battery read Full, 100 %.

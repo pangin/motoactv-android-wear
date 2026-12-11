@@ -14,7 +14,9 @@ compares stable tags within the first 20 results and reports if it found none in
 A release-tagged firmware build may add a root-owned, world-readable text file
 `/system/etc/actv-w1-release` containing that exact tag followed by a newline. Add the
 marker only when building from the reviewed release tag. A development build without
-the marker reports the online tag without guessing the installed revision. The running
+the marker reports the online tag without guessing the installed revision. No script
+writes the marker yet, so a build made by [`install.md`](install.md) goes on showing the newest
+release, also when it is the installed one. The running
 app never writes the marker. The companion's displayed model/photo is unaffected.
 
 ## Build or test on a Windows PC
@@ -37,8 +39,8 @@ private and reuse it for local updates to that APK. This signature identifies th
 APK, not the firmware. The output is not overwritten; choose a fresh path for repeat tests.
 
 For a reversible app-only smoke test, install the APK onto the already booted W.1 watch
-by targeting **the watch's serial** (not the companion phone), open MOTOACTV Updates and
-tap the button. Do not unpair either device. Remove only `actv.updates` after a test
+by targeting **the watch's serial** (not the companion phone), then run
+`adb -s <watch> shell am start -a android.settings.SYSTEM_UPDATE_MOTOACTV`; the check starts by itself. Do not unpair either device. Remove only `actv.updates` after a test
 installation if it is not wanted. To bundle it in a release candidate, apply
 `transplant/kgw42n/update-checker.debugfs` to a **separate copy** of the lean system image:
 
@@ -60,11 +62,18 @@ GitHub release should contain reviewed source and instructions only. Never uploa
 private keys, donor or stock APKs, or preassembled images made from those inputs.
 
 The maintainer signs the exact reviewed release commit with an **annotated SSH-signed Git tag**
-named `motoactv-w1-N`. Use the maintainer's release key, not the APK developer key. Share the
-corresponding OpenSSH Ed25519 public key or its fingerprint with users through an independent
-trusted channel before the first release and whenever rotating the key. Do not trust a key found
-only beside the release being verified. The repository does not choose or ship a release trust
-key for the owner.
+named `motoactv-w1-N`, with the release key and not the APK developer key. The public half is
+[`motoactv-release.pub`](motoactv-release.pub), with this fingerprint:
+
+```
+SHA256:+Tk4bFgWeY5a8bk1NcaGXCUikiMQ13Tpb+UFuqoRv8k
+```
+
+This key has no second, independent place of publication. It is found beside the releases it
+signs, so it proves nothing about a first download: whoever could replace the release then could
+replace the key too. Keep the copy from that first download outside the checkout and verify every
+later release with it. A release signed by another key is to be refused until the change has been
+explained somewhere else.
 
 From a trusted local checkout of the verifier (Python 3.8+, Git, OpenSSH with `-Y verify`),
 after reading the release notes on the pinned owner page:
@@ -73,6 +82,7 @@ after reading the release notes on the pinned owner page:
 TAG=motoactv-w1-1
 git fetch --no-tags https://github.com/pangin/motoactv-android-wear.git \
   "refs/tags/$TAG:refs/tags/$TAG"
+cp -n docs/motoactv-release.pub "$HOME/motoactv-release.pub"   # the first time only
 python3 scripts/verify-w1-release.py "$TAG" \
   --trusted-key "$HOME/motoactv-release.pub" --min-release 1
 ```
@@ -120,10 +130,9 @@ repository is not an empty release list: the client neither stores nor asks for 
 `KGW42N` Conscrypt and its native OpenSSL library advertise ECDSA SHA-256/SHA-384 and
 the ECDHE-ECDSA AES-128 GCM-SHA256 and CBC-SHA256 suites. A PC handshake with TLS 1.2,
 P-256/P-384, and the E46 root alone verified GitHub for either suite on 2026-12-07; the
-unmodified lean image's CA bundle did not verify that chain. This is not proof that
-the legacy device can negotiate through its Bluetooth proxy. The live watch trial
-must verify ordinary UTC, usable Wear data path, GitHub success, and fail-closed
-behavior before the fallback is treated as device-proven.
+unmodified lean image's CA bundle did not verify that chain. On the watch the
+fallback verified GitHub's chain through the Bluetooth proxy, with HTTP 200, in several
+runs from 2026-12-08 to 2026-12-11 ([`validation.md`](validation.md)).
 
 The default host tests check URL, tags, bounded reads and TLS configuration, pinned trust, wrong-host rejection and fail-closed retry. Set
 ACTV_OTA_JSON_RUNTIME to a path containing the runnable KitKat AOSP JsonReader

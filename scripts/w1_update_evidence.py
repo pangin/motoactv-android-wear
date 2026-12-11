@@ -2,7 +2,7 @@
 
 app:   the checker's activity started on the watch
 feed:  what the Releases request came to. An empty list over a verified connection is
-       "http-200-empty". Only "http-200-candidate" means that a release was offered.
+       "http-200-empty". "http-200-candidate" means that one is published, installed or not.
 trust: which certificate path the accepted connection used
 
 Whether a release tag is signed is not part of this: the watch never checks that. It is
