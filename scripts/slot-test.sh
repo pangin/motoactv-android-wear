@@ -223,9 +223,9 @@ fi
 BOOT="$(boot_id)"
 ok "$(el) the slot answers over adb ($(ash getprop ro.product.device), $(ash id | cut -d' ' -f1))"
 # Runtime images leave the bounded raw input loggers off. Enable only for this test boot.
-if [ "$(ash getprop ro.build.id)" = KGW42N ]; then
-  ash 'setprop debug.actv.inputlog 1' >/dev/null 2>&1
-fi
+case "$(ash getprop ro.build.id)" in
+  KGW42N|KNX01S) ash 'setprop debug.actv.inputlog 1' >/dev/null 2>&1 ;;
+esac
 # ACTV_ON_SLOT, once, now; its output goes to on-slot.txt.
 if [ -n "${ACTV_ON_SLOT:-}" ]; then
   ash "$ACTV_ON_SLOT" > "$OUT/on-slot.txt" 2>&1 &

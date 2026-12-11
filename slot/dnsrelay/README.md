@@ -1,4 +1,4 @@
-# KGW42N DNS fallback over the phone
+# DNS fallback over the phone
 
 The 2.6.32 port can carry TCP through ClockworkProxy, but its native UDP path
 does not reliably return DNS replies. The optional board service takes only
@@ -8,7 +8,9 @@ over TCP, inside the existing phone connection. It does not change the resolver
 setting, add a hosts override, open a LAN listener, or forward unrelated UDP.
 
 The static executable drops to Android's nobody UID with the inet supplementary
-group before opening sockets. Its supervisor sets the donor source address on
+group before opening sockets. `KNX01S` sends only the connections of the system
+image's packages and of root to the phone, so there it runs as shell, whose
+package is one of them (`build.sh --uid 2000`). Its supervisor sets the donor source address on
 an unconfigured IFB device, installs rules after both sockets bind, and removes
 its rules on exit. Responses must match the transaction ID and have the response
 flag set. Upstream socket work has a bounded deadline.

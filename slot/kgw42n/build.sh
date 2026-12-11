@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # build.sh — boot image for KGW42N in the recovery slot (rung 1, step 1b).
 #
-#   slot/kgw42n/build.sh [--release] <header image> <donor boot.img> <zImage> <slotguard> <output image> [<bt script> [<DNS relay>]]
+#   slot/kgw42n/build.sh [--release] [--build <build>] <header image> <donor boot.img> <zImage> <slotguard> <output image> [<bt script> [<DNS relay>]]
 #
 #   --release         an image that stays on a watch. Without it: adb without a key and, on
 #                     request, as root, and back to the stock firmware after 7 minutes. With it:
 #                     no adb unless Wear's own developer options switch it on, with a key, and
 #                     back to the stock firmware only if Android has not started in 5 minutes.
+#   --build <build>   an image for another 4.4W build, KNX01S (4.4W.2): the same files, with the
+#                     system and data images taken from actv-wear/<build>/ on the media partition.
+#                     <donor boot.img> is then that build's. Without it: KGW42N.
 #
 #   <header image>    an image known to boot from the slot (cwm-adb): header and command line
-#   <donor boot.img>  boot.img of the KGW42N factory image: its ramdisk
+#   <donor boot.img>  boot.img of the donor build (KGW42N: of its factory image): its ramdisk
 #   <zImage>          the kernel, normally the wear-4.4 variant
 #   <slotguard>       the binary built by slot/slotguard/build.sh
 #   <bt script>       optional: the WL1271's init script, made from the stock firmware's
@@ -37,7 +40,9 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/common.sh"
 
 RELEASE=; [ "${1:-}" != --release ] || { RELEASE=1; shift; }
-[ $# -ge 5 ] && [ $# -le 7 ] || { sed -n '2,34p' "${BASH_SOURCE[0]}"; exit 1; }
+BUILD=KGW42N; [ "${1:-}" != --build ] || { BUILD="${2:-}"; shift 2; }
+[ $# -ge 5 ] && [ $# -le 7 ] || { sed -n '2,37p' "${BASH_SOURCE[0]}"; exit 1; }
+case "$BUILD" in KGW42N|KNX01S) ;; *) die "no slot image for this build: $BUILD" ;; esac
 HDR="$1"; DONOR="$2"; KERNEL="$3"; GUARD="$4"; OUT="$5"; BTS="${6:-}"; DNS="${7:-}"
 HERE="$ACTV_ROOT/slot/kgw42n"
 BOOTIMG="$ACTV_ROOT/scripts/bootimg.py"
@@ -73,10 +78,14 @@ grep -q 'flash_recovery' "$TMP/init.rc" && die "flash_recovery survived"
 log "init.rc: $(grep -c . "$TMP/init.rc") lines, critical flags and flash_recovery removed"
 
 # The board file and the properties, for development or for a watch.
-cp "$HERE/init.mapphone_umts.rc" "$TMP/board.rc"; cp "$HERE/default.prop" "$TMP/default.prop"
+sed "s/KGW42N/$BUILD/g" "$HERE/init.mapphone_umts.rc" > "$TMP/board.all.rc"
+sed "s/KGW42N/$BUILD/g" "$HERE/default.prop" > "$TMP/default.prop"
+[ "$(grep -v '^#' "$TMP/board.all.rc" | grep -c "/mnt/media/actv-wear/$BUILD/")" = 3 ] \
+  || die "the board file does not name system.img, data.img and started of $BUILD"
+cp "$TMP/board.all.rc" "$TMP/board.rc"
 if [ -n "$RELEASE" ]; then
   awk '/^# development only/ { off = 1 } !off { print } /^# end of development only/ { off = 0 }
-       END { exit off }' "$HERE/init.mapphone_umts.rc" > "$TMP/board.rc" || die "a development part of the board file has no end"
+       END { exit off }' "$TMP/board.all.rc" > "$TMP/board.rc" || die "a development part of the board file has no end"
   sed -i 's#^service slotguard /sbin/slotguard 420$#service slotguard /sbin/slotguard 300#' "$TMP/board.rc"
   cat >> "$TMP/board.rc" <<'END'
 
