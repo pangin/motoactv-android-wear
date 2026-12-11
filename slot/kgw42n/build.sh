@@ -42,9 +42,13 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 BT_FW_NAME="TIInit_7.6.15.bts"
 
 INPUT_FILES="cyttsp3-i2c.idc cpcap-key.kl sholes-keypad.kl hs-key.kl"
-for f in init.mapphone_umts.rc ueventd.mapphone_umts.rc default.prop disable-unsupported-health.sh $INPUT_FILES; do
+for f in init.mapphone_umts.rc ueventd.mapphone_umts.rc default.prop disable-unsupported-health.sh disable-donor-updates.sh $INPUT_FILES; do
   grep -q $'\r' "$HERE/$f" && die "$HERE/$f has CRLF line endings"
 done
+# Android 4.4's init ignores a service whose name is longer than 16 characters, and says so only in
+# the kernel log (2026-12-10: the script that turns the donor's updater off never ran).
+long="$(awk '$1 == "service" && length($2) > 16 { print $2 }' "$HERE/init.mapphone_umts.rc")"
+[ -z "$long" ] || die "init.mapphone_umts.rc: service name longer than 16 characters: $long"
 [ "$(head -c 4 "$GUARD" | od -An -c | tr -d ' ')" = '177ELF' ] || die "$GUARD is not an ELF executable"
 [ -z "$BTS" ] || [ "$(head -c 4 "$BTS")" = BTSB ] || die "$BTS is not a TI init script (scripts/hci2bts.py)"
 
@@ -76,7 +80,8 @@ args+=(--put "init.rc=$(hostpath "$TMP/init.rc")"
        --put "ueventd.mapphone_umts.rc=$(hostpath "$HERE/ueventd.mapphone_umts.rc")"
        --put "sbin/slotguard=$(hostpath "$GUARD")"
        --put "disable-unsupported-health.sh=$(hostpath "$HERE/disable-unsupported-health.sh")"
-       --mode disable-unsupported-health.sh=755
+       --put "disable-donor-updates.sh=$(hostpath "$HERE/disable-donor-updates.sh")"
+       --mode disable-unsupported-health.sh=755 --mode disable-donor-updates.sh=755
        --mode init.mapphone_umts.rc=750 --mode sbin/slotguard=750)
 for f in $INPUT_FILES; do args+=(--put "$f=$(hostpath "$HERE/$f")"); done
 [ -z "$BTS" ] || args+=(--put "firmware/image/$BT_FW_NAME=$(hostpath "$BTS")")

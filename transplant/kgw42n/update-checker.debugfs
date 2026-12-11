@@ -1,0 +1,8 @@
+# Optional KGW42N Settings entry point. Apply after the lean port recipe.
+# Verified KGW42N ClockworkSettings.odex only; patch the single Settings action
+# and embedded DEX Adler32. The string ID order and ODEX tail stay unchanged.
+patch /priv-app/ClockworkSettings.odex 1226092 616e64726f69642e73657474696e67732e53595354454d5f5550444154455f53455454494e4753 616e64726f69642e73657474696e67732e53595354454d5f5550444154455f4d4f544f41435456
+patch /priv-app/ClockworkSettings.odex 48 173658a1 1336cf8d
+# Drop an earlier build if present, then install the newly built checker.
+rm /app/ActvUpdates.apk
+add private/out/actv-updates.apk /app/ActvUpdates.apk 0644 0 0

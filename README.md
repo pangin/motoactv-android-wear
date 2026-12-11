@@ -69,6 +69,9 @@ route ends at rung 8. Details, checksums and what each rung is expected to add:
 
 Nothing is released yet. A build gets a release when its rung is closed.
 
+W.1 can optionally [check the project GitHub Releases from the watch](docs/github-ota.md).
+This checks for updates only; installation still requires the backup-first PC workflow.
+
 ## Install
 
 What you need:

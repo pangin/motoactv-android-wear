@@ -22,7 +22,9 @@ on fs
     # stays, and every start is a first start.
     mount tmpfs tmpfs /data mode=0771,uid=1000,gid=1000
     mount ext4 loop@/mnt/media/actv-wear/KGW42N/data.img /data noatime nosuid nodev
-    mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001
+    # A limit, because the donor's updater reserves its download here and this is RAM. The updater
+    # itself is turned off below; the limit holds on the first start, before that has happened.
+    mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001,size=16m
 
     # The battery's calibration for battd, where it looks for it: /pds/public/battd/. The stock
     # firmware has the pds partition there, which holds everything particular to the unit. Here
@@ -196,8 +198,17 @@ service actv-no-omni /system/bin/sh /disable-unsupported-health.sh
     disabled
     oneshot
 
+# The Moto 360's updater would fetch that watch's firmware into RAM (see the script).
+service actv-no-updater /system/bin/sh /disable-donor-updates.sh
+    class main
+    user system
+    group system
+    disabled
+    oneshot
+
 on property:sys.boot_completed=1
     start actv-no-omni
+    start actv-no-updater
 
 # For development: root for a test. The donor is a user build, whose adbd always runs as shell,
 # and some things only root may do (the package manager refuses a shell that disables a system
