@@ -7,11 +7,11 @@ from w1_wear_session import Link, Phone, phone, watch_server
 
 # The documentation range of IEEE addresses and made-up node ids, in the format of Wear OS 2.66.
 WATCH, OTHER = "00:00:5E:00:53:01", "00:00:5E:00:53:02"
-NODE, NODE2 = "11111111-61e6-4ebb-9307-000000000001", "22222222-61e6-4ebb-9307-000000000002"
+NODE, NODE2 = "11111111-0000-4000-8000-000000000001", "22222222-0000-4000-8000-000000000002"
 S1, S2 = "2026-12-10 15:32:31.913+0900", "2026-12-10 14:44:07.585+0900"
 
 
-def config(address=WATCH, node=NODE, enabled="true", kind="BTC", name="MOTOACTV 0AA7"):
+def config(address=WATCH, node=NODE, enabled="true", kind="BTC", name="MOTOACTV 0000"):
     return ("        Config: ConnectionConfiguration[ Name=%s, Address=%s, Type=%s, Role=1, Enabled=%s, "
             "IsConnected=false, PeerNodeId=null, BtlePriority=true, NodeId=%s, PackageName=x]"
             % (name, address, kind, enabled, node))
