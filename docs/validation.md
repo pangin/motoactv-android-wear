@@ -3,8 +3,12 @@
 Run these gates for each ported version; do not advance to the next build until the current
 version has passed on the watch and its changes have been reviewed. A successful build, an
 advertised Android feature, a device node, and a registered driver are not functional passes.
-A feature absent from the hardware is N/A, not a pass. For hardware supported by the stock
-MOTOACTV, identify a missing platform integration or a physical test requirement explicitly.
+First check the official capabilities of the Wear version and the hardware on MOTOACTV.
+A capability that is absent from either, cannot be integrated without working around an
+unsupported dependency, or has no passing device test stays off. Do not advertise it,
+enable its optional menu or start its feature-specific background services. Preserve
+shared drivers and services needed for verified features. N/A and unverified are not
+passes. Reassess the same gates on each new version.
 
 Read-only inventory: `bash scripts/wear-hardware-audit.sh <watch-adb-serial>`.
 Do not include Bluetooth addresses, serial numbers, GPS coordinates, or private firmware in the
@@ -23,6 +27,20 @@ public validation log; report satellite counts/fix timing without coordinates.
 | GPS | Local provider starts; real satellites and a standalone, unassisted fix with the phone disconnected. Do not substitute phone location. Test reacquisition and clean suspend/resume. |
 | Wired audio and FM | Verify headset insertion/removal and audible playback. For FM, tune and seek a known live station with the intended antenna/headset, hear the output, then restore Bluetooth and verify reconnection. Do not test transmission. |
 | Wi-Fi and ANT+ | Verify purpose-built support: association, DNS and HTTPS for Wi-Fi; pair with a known ANT+ sensor and receive changing data. Document a platform limitation separately from a hardware failure. |
+
+## KGW42N (4.4W.1): release scope
+
+- Standalone GPS is out of scope. Google announced on-watch GPS without a phone with
+  the October 2014 Wear update (4.4W.2), not 4.4W.1. Keep the stock GPS service and HAL
+  out of W.1; retaining the generic location framework is not enabling the receiver.
+  See [Google's developer announcement](https://android-developers.googleblog.com/2014/10/gps-on-android-wear-devices.html?m=1).
+- Keep FM, audio playback integration, ANT+ and Wi-Fi off in W.1. Do not advertise a
+  successful port on the basis of stock hardware, a shared transport or a device node.
+  Leave unsupported donor health features and default diagnostics disabled.
+- Keep basic boot/recovery, controls, suspend and charging, actual supported sensor
+  readings, Wear pairing/reconnection, notifications and the phone-proxy network in
+  the baseline validation. A restored existing bond does not count as a clean first
+  pairing. Do not require a pass for features intentionally disabled in W.1.
 
 ## KGW42N (4.4W.1): hardware baseline, 2026-12-06 KST
 
@@ -58,3 +76,31 @@ public validation log; report satellite counts/fix timing without coordinates.
   alone does not establish tuning or FM reception. Keep control and audio tests separate.
 - GPS fix, audible FM, wired audio, Wi-Fi, ANT+, physical input regression and the reboot
   sequence are not yet accepted on this candidate.
+
+### Photo-free baseline and lean follow-up
+
+- With the existing Wear 2.66 bond/data, two timed KGW42N entries reached the normal watch
+  face without an injected Home or Back event. The captures show it by about 63 and 67 seconds
+  after the recovery reboot request. The phone logged a working peer sync loop about 160 and
+  90 seconds after the same starting point, respectively. The phone retried with backoff;
+  do not use the first reported peer as proof when it still refers to the pre-reboot session.
+  `setup_wizard_has_run=1` on both boots confirms the retained setup state, not fresh pairing.
+- One earlier slow sample measured 117.4 MiB of shared memory, 45.1% I/O wait and 67 major page
+  faults in 2.4 seconds. A later stable post-reboot sample measured 1.6 MiB shared memory and
+  no I/O wait or major faults in 3.3 seconds. This does not prove what consumed the memory.
+  The always-on input loggers are nevertheless an unbounded tmpfs writer and should be off
+  outside hardware tests; a test can opt in to bounded logs.
+- The lean candidate removes the donor heart-rate, gyroscope and hardware step-counter
+  declarations. Google Fitness was already absent. Boot-time setup disables only the 11
+  donor MotoManager health components; the signed app, watch faces, charging UI and phone
+  integration remain.
+- Lean candidate, real watch: the first boot reached Home and stopped advertising all three
+  sensors, but only one health component was disabled: KitKat's `pm` prints successful status
+  on stderr. With that captured, the next boot reached Home without forcing it, the watch
+  face rendered, and PackageManager listed all 11 intended components disabled. Both raw
+  input loggers stayed off; `/tmp` was empty before setting the per-boot stay marker.
+  The original Bluetooth peer was connected by the 172-second uptime sample, without removing
+  the existing bond. A normal HTTPS request from the watch returned HTTP 200 by the
+  185-second uptime sample, with roughly 1.1 MiB shared RAM and no allocated space in `/tmp`.
+  This is not a fresh-pairing pass or proof that the earlier slowdown is fixed; long-running
+  stability and review remain open.
