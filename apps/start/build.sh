@@ -49,15 +49,16 @@ umask 077
 jarsigner -keystore "$(hostpath "$KEY")" -storepass actvdebug -keypass actvdebug \
   -sigalg SHA1withRSA -digestalg SHA1 "$(hostpath "$W/start.apk")" start >/dev/null 2>&1
 mkdir "$W/sign"
+# Joined with && because "set -e" does not act on the left of ||.
 (
-  cd "$W/sign"
-  jar xf "$(hostpath "$W/start.apk")" META-INF/START.SF META-INF/START.RSA
+  cd "$W/sign" &&
+  jar xf "$(hostpath "$W/start.apk")" META-INF/START.SF META-INF/START.RSA &&
   keytool -importkeystore -srckeystore "$(hostpath "$KEY")" -srcstorepass actvdebug -srcalias start \
-    -destkeystore key.p12 -deststoretype PKCS12 -deststorepass actvdebug -noprompt >/dev/null 2>&1
-  openssl pkcs12 -in key.p12 -passin pass:actvdebug -nodes -nocerts -out key.pem 2>/dev/null
-  openssl pkcs12 -in key.p12 -passin pass:actvdebug -nokeys -clcerts -out cert.pem 2>/dev/null
+    -destkeystore key.p12 -deststoretype PKCS12 -deststorepass actvdebug -noprompt >/dev/null 2>&1 &&
+  openssl pkcs12 -in key.p12 -passin pass:actvdebug -nodes -nocerts -out key.pem 2>/dev/null &&
+  openssl pkcs12 -in key.p12 -passin pass:actvdebug -nokeys -clcerts -out cert.pem 2>/dev/null &&
   openssl smime -sign -binary -noattr -md sha1 -in META-INF/START.SF -signer cert.pem -inkey key.pem \
-    -outform DER -out META-INF/START.RSA
+    -outform DER -out META-INF/START.RSA &&
   jar uf "$(hostpath "$W/start.apk")" META-INF/START.RSA
 ) || die "not signed"
 cp "$W/start.apk" "$OUT"
