@@ -20,9 +20,11 @@ docs/safety.md first: this watch has no factory image.
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -30,6 +32,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,16 +48,48 @@ BATTERY = 60
 DATA_MIB = 512
 
 
+LANGUAGE = "en"
+
+
+def tr(text, *args):
+    """The text in the user's language. The English text itself is the key (lang.py)."""
+    if LANGUAGE == "ko":
+        import lang
+        text = lang.KO.get(text, text)
+    return text % args if args else text
+
+
 class Problem(Exception):
     """Something the user has to know, said in one or two sentences."""
 
+    def __init__(self, text, *args):
+        super().__init__(text)
+        self.text, self.values = text, args
 
-def say(text):
+    def __str__(self):
+        return tr(self.text, *self.values)
+
+
+def show(text):
+    """Where the messages go: the console here, the window in gui.py."""
     print(text, flush=True)
 
 
-def step(text):
-    say("\n== " + text)
+def say(text, *args):
+    show(tr(text, *args))
+
+
+def confirm(_what):
+    """Asked before something is written to the watch. gui.py puts a question here."""
+    return True
+
+
+# Without this every adb call opens a console window when there is none (the window of gui.py).
+HIDDEN = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+
+
+def step(text, *args):
+    show("\n== " + tr(text, *args))
 
 
 def digest(path, kind="md5"):
@@ -86,7 +121,7 @@ def part(name):
         if (folder / name).is_file():
             return folder / name
     raise Problem("%s is missing. Use the installer of a release, or build the parts and set ACTV_PREBUILT "
-                  "(docs/install.md)." % name)
+                  "(docs/install.md).", name)
 
 
 def check_parts():
@@ -94,7 +129,7 @@ def check_parts():
     for line in listing.read_text().splitlines():
         want, name = line.split()
         if digest(part(name), "sha256") != want:
-            raise Problem("%s is damaged. Download the installer again." % name)
+            raise Problem("%s is damaged. Download the installer again.", name)
 
 
 def download(urls, path, size=None, md5=None, blob=None):
@@ -114,7 +149,7 @@ def download(urls, path, size=None, md5=None, blob=None):
     part_file = path.with_name(path.name + ".part")
     errors = []
     for url in urls:
-        say("  %s" % url)
+        say("  %s", url)
         try:
             request = urllib.request.Request(url, headers={"User-Agent": "motoactv-installer"})
             with urllib.request.urlopen(request, timeout=60) as source, open(part_file, "wb") as out:
@@ -123,7 +158,8 @@ def download(urls, path, size=None, md5=None, blob=None):
             # Python on macOS may have no certificates of its own; curl, which every one of the three
             # systems brings, has.
             curl = shutil.which("curl")
-            if not curl or subprocess.call([curl, "-fL", "--retry", "3", "-o", str(part_file), url]) != 0:
+            if not curl or subprocess.call(
+                    [curl, "-sfL", "--retry", "3", "-o", str(part_file), url], **HIDDEN) != 0:
                 errors.append("%s: %s" % (url, error))
                 continue
         os.replace(str(part_file), str(path))
@@ -131,14 +167,25 @@ def download(urls, path, size=None, md5=None, blob=None):
             return path
         errors.append("%s: not the file that was expected" % url)
         path.unlink()
-    raise Problem("Could not download %s.\n  %s" % (path.name, "\n  ".join(errors)))
+    raise Problem("Could not download %s.\n  %s", path.name, "\n  ".join(errors))
 
 
 # ── the watch ────────────────────────────────────────────────────────────────
 
+ADB = None                              # chosen by the user
+
+
+def find_adb():
+    name = "adb.exe" if sys.platform == "win32" else "adb"
+    for path in (ADB, ROOT / "platform-tools" / name, Path("~/motoactv-wear/platform-tools").expanduser() / name):
+        if path and Path(path).is_file():
+            return str(path)
+    return shutil.which("adb")
+
+
 class Watch:
     def __init__(self, serial=None):
-        self.adb = shutil.which("adb")
+        self.adb = find_adb()
         if not self.adb:
             raise Problem("adb was not found. Install Google's platform-tools and put them into the PATH: "
                           "https://developer.android.com/tools/releases/platform-tools")
@@ -148,9 +195,9 @@ class Watch:
         command = [self.adb] + (["-s", self.serial] if getattr(self, "serial", None) else []) + list(args)
         try:
             p = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               timeout=timeout)
+                               timeout=timeout, **HIDDEN)
         except subprocess.TimeoutExpired:
-            raise Problem("The watch did not answer in %d seconds (adb %s)." % (timeout, args[0]))
+            raise Problem("The watch did not answer in %d seconds (adb %s).", timeout, args[0])
         return p.returncode, p.stdout.decode("utf-8", "replace").replace("\r", "")
 
     def _find(self):
@@ -171,8 +218,10 @@ class Watch:
             return watches[0]
         if watches:
             raise Problem("More than one MOTOACTV is connected. Choose one with --serial.")
-        raise Problem("No MOTOACTV answers over USB. Start its stock firmware, switch USB debugging on and connect it."
-                      + (" (A device is connected but not ready.)" if waiting else ""))
+        if waiting:
+            raise Problem("A device is connected, but it does not answer yet. Is Android Wear running on it, or does it ask "
+                          "for permission? Start the stock firmware and switch USB debugging on.")
+        raise Problem("No MOTOACTV answers over USB. Start its stock firmware, switch USB debugging on and connect it.")
 
     def sh(self, command, timeout=60):
         """Gingerbread's adb tells no exit status: judge by the output."""
@@ -184,12 +233,12 @@ class Watch:
     def push(self, local, remote, timeout=1200):
         code, out = self._run("push", str(local), remote, timeout=timeout)
         if code:
-            raise Problem("Could not copy %s to the watch: %s" % (Path(local).name, out.strip()[-200:]))
+            raise Problem("Could not copy %s to the watch: %s", Path(local).name, out.strip()[-200:])
 
     def pull(self, remote, local, timeout=1200):
         code, out = self._run("pull", remote, str(local), timeout=timeout)
         if code:
-            raise Problem("Could not read %s from the watch: %s" % (remote, out.strip()[-200:]))
+            raise Problem("Could not read %s from the watch: %s", remote, out.strip()[-200:])
 
     def md5(self, path, timeout=400):
         words = self.sh("busybox md5sum " + path, timeout).split()
@@ -251,9 +300,9 @@ class Watch:
     def must_have_power(self):
         level, warm = self.battery(), self.temperature()
         if level < BATTERY:
-            raise Problem("The battery is at %d %%. Charge it to %d %% first." % (level, BATTERY))
+            raise Problem("The battery is at %d %%. Charge it to %d %% first.", level, BATTERY)
         if warm is None or warm > 38:
-            raise Problem("The battery is at %s °C. Let the watch cool down first." % warm)
+            raise Problem("The battery is at %s °C. Let the watch cool down first.", warm)
         misc = self.partitions().get("misc")
         if misc and self.sh("busybox hexdump -n 16 -e '16/1 \"%%02x\"' /dev/block/%s" % misc[0]) != "f" * 32:
             raise Problem("The watch has a pending recovery request. Restart it once and try again.")
@@ -292,19 +341,19 @@ def cmd_check(places, args):
     step("This computer")
     if sys.version_info < (3, 8):
         raise Problem("Python 3.8 or newer is needed.")
-    say("  Python %s on %s" % (sys.version.split()[0], sys.platform))
+    say("  Python %s on %s", sys.version.split()[0], sys.platform)
     check_parts()
     say("  parts of the port: complete")
     free = shutil.disk_usage(str(places.home if places.home.exists() else places.home.parent)).free >> 20
-    say("  %s: %d MiB free" % (places.home, free))
+    say("  %s: %d MiB free", places.home, free)
     if free < 2000:
-        raise Problem("At least 2 GB are needed in %s. Choose another folder with --home." % places.home)
+        raise Problem("At least 2 GB are needed in %s. Choose another folder with --home.", places.home)
     step("The watch")
     watch = Watch(args.serial)
     watch.must_be_ready()
-    say("  stock firmware, rooted, battery %d %%" % watch.battery())
+    say("  stock firmware, rooted, battery %d %%", watch.battery())
     free_kib = media_free(watch)
-    say("  storage: %d MiB free" % (free_kib >> 10))
+    say("  storage: %d MiB free", free_kib >> 10)
     return watch
 
 
@@ -321,7 +370,7 @@ def cmd_backup(places, args, watch=None):
     if not args.again:
         try:
             folder, _info = the_backup(places, watch)
-            say("  a backup of this watch is there: %s" % folder)
+            say("  a backup of this watch is there: %s", folder)
             return watch
         except Problem:
             pass
@@ -347,12 +396,12 @@ def cmd_backup(places, args, watch=None):
             state = "in use"
         mounted = re.search(r"(?m)^/dev/block/(%s|%s) \S+ \S+ rw" % (device, re.escape(name)), watch.sh("cat /proc/mounts"))
         if local.stat().st_size != size or (state != "ok" and not mounted):
-            raise Problem("%s could not be read twice the same way. Try again; if it stays so, do not go on." % device)
-        say("  %-12s %-10s %9d KiB  %s" % (device, name if name != device else "", size >> 10, state))
+            raise Problem("%s could not be read twice the same way. Try again; if it stays so, do not go on.", device)
+        say("  %-12s %-10s %9d KiB  %s", device, name if name != device else "", size >> 10, state)
         info["partitions"][name] = {"file": local.name, "bytes": size, "md5": digest(local), "state": state}
     info["complete"] = True
     (folder / "backup.json").write_text(json.dumps(info, indent=1))
-    say("\n  %s\n  Copy this folder somewhere else as well. It holds this watch's identity: never publish it." % folder)
+    say("\n  %s\n  Copy this folder somewhere else as well. It holds this watch's identity: never publish it.", folder)
     return watch
 
 
@@ -364,7 +413,7 @@ def donor(places):
         if not line.startswith("#") and len(words) == 9 and words[1] == BUILD and words[3] == "factory":
             row = words
     if row is None:
-        raise Problem("donors.tsv has no factory image of %s." % BUILD)
+        raise Problem("donors.tsv has no factory image of %s.", BUILD)
     _rung, _build, _release, _kind, _base, item, path, size, md5 = row
     archive = download(["https://archive.org/download/%s/%s" % (item, urllib.parse.quote(path))],
                        places.downloads / ("%s-factory.zip" % BUILD), int(size), md5)
@@ -379,10 +428,17 @@ def donor(places):
 
 
 def run_script(name, *args):
-    p = subprocess.run([sys.executable, str(ROOT / "scripts" / name)] + [str(a) for a in args],
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if p.returncode:
-        raise Problem("%s failed:\n%s" % (name, p.stdout.decode("utf-8", "replace")[-800:]))
+    """In this process: a packed program has no Python to start another one with."""
+    argv, out = sys.argv, io.StringIO()
+    sys.argv = [name] + [str(a) for a in args]
+    try:
+        with redirect_stdout(out):
+            runpy.run_path(str(ROOT / "scripts" / name), run_name="__main__")
+    except SystemExit as end:
+        if end.code:
+            raise Problem("%s failed: %s\n%s", name, end.code, out.getvalue()[-800:])
+    finally:
+        sys.argv = argv
 
 
 def gpu_files(places):
@@ -422,14 +478,14 @@ def cmd_build(places, args, watch=None):
     def from_stock(path):
         node = stock.get(path)
         if node is None:
-            raise Problem("%s is not in this watch's stock firmware. Is it 2.3.4?" % path)
+            raise Problem("%s is not in this watch's stock firmware. Is it 2.3.4?", path)
         return node.data
 
     for name in ("system", "sgx", "update-checker"):
         recipe.apply(tree, (ROOT / "transplant" / "kgw42n" / (name + ".debugfs")).read_text(encoding="utf-8"),
                      add, from_stock, lambda name: (gpu / name).read_bytes(), when)
     size = mkext4.write(tree, places.images / "system.img", now=when)
-    say("  system.img: %d MiB" % (size >> 20))
+    say("  system.img: %d MiB", size >> 20)
 
     step("Boot image")
     hci = stock.get("/etc/firmware/wl1271.bin")
@@ -439,8 +495,8 @@ def cmd_build(places, args, watch=None):
     run_script("hci2bts.py", places.images / "wl1271.bin", places.images / "wl1271.bts")
     slotimage.build(moto / "boot.img", part("zImage"), part("slotguard"), places.images / "wl1271.bts", part("wear-dns"),
                     places.images / "slot.img", "dev" if args.dev else "release")
-    say("  slot.img: %s" % ("for development: back to the stock firmware after 7 minutes, root over adb" if args.dev
-                            else "for wearing: no adb, no root"))
+    say("  slot.img: %s", tr("for development: back to the stock firmware after 7 minutes, root over adb") if args.dev
+                            else tr("for wearing: no adb, no root"))
 
     step("Data image and battery calibration")
     raw = places.images / "data.img"
@@ -458,25 +514,25 @@ def cmd_build(places, args, watch=None):
         (places.images / "battd" / name).write_bytes(node.data)
     sums.update(system=digest(places.images / "system.img"), slot=digest(places.images / "slot.img"), watch=info["watch"])
     (places.images / "images.json").write_text(json.dumps(sums, indent=1))
-    say("  built in %s" % places.images)
+    say("  built in %s", places.images)
 
 
 def put_file(watch, local, remote, what):
     """Copy a file beside its place, check it there, and only then let it take the place."""
     want = digest(local)
     if watch.md5(remote) == want:
-        say("  %s: already there" % what)
+        say("  %s: already there", what)
         return
     if media_free(watch) * 1024 < Path(local).stat().st_size + (8 << 20):
-        raise Problem("The watch has too little storage for %s. Remove some music." % what)
-    say("  %s ..." % what)
+        raise Problem("The watch has too little storage for %s. Remove some music.", what)
+    say("  %s ...", what)
     watch.push(local, remote + ".new")
     watch.sh("sync")
     if watch.md5(remote + ".new") != want:
         watch.sh("busybox rm -f %s.new" % remote)
-        raise Problem("%s arrived damaged on the watch. Try again." % what)
+        raise Problem("%s arrived damaged on the watch. Try again.", what)
     if not watch.ok("busybox mv -f %s.new %s && sync" % (remote, remote)):
-        raise Problem("Could not put %s in its place." % what)
+        raise Problem("Could not put %s in its place.", what)
 
 
 def write_partition(watch, places, name, image):
@@ -485,7 +541,7 @@ def write_partition(watch, places, name, image):
         raise Problem("This installer writes the recovery partition only.")
     data = Path(image).read_bytes()
     if data[:8] != b"ANDROID!":
-        raise Problem("%s is not a boot image." % image)
+        raise Problem("%s is not a boot image.", image)
     watch.must_have_power()
     device, size = watch.partitions()[name]
     block = "/dev/block/" + device
@@ -514,7 +570,7 @@ def write_partition(watch, places, name, image):
         finally:
             watch.sh("busybox rm -f " + STAGE)
     raise Problem("The recovery partition does not hold what was written. Do not start the recovery. "
-                  "What it held before is in %s." % before)
+                  "What it held before is in %s.", before)
 
 
 def cmd_install(places, args, watch=None):
@@ -527,17 +583,19 @@ def cmd_install(places, args, watch=None):
         raise Problem("These images were built from another watch's backup. Run: motoactv.py build")
     the_backup(places, watch)
     watch.must_have_power()
+    if not confirm("install"):
+        raise Problem("Nothing was written to the watch.")
     step("Installing: about five minutes. Leave the cable in")
     images = places.images
     watch.sh("busybox mkdir -p %s %s/actv-wear/pds/battd" % (REMOTE, MEDIA))
     for name in ("batt_tuning_data", "batt_phasing_data", "batt_offset_data"):
         put_file(watch, images / "battd" / name, "%s/actv-wear/pds/battd/%s" % (MEDIA, name), name)
-    put_file(watch, images / "system.img", REMOTE + "/system.img", "system image")
+    put_file(watch, images / "system.img", REMOTE + "/system.img", tr("system image"))
     if watch.exists(REMOTE + "/data.img"):
         say("  data image: kept, with its pairing and settings")
     else:
         if media_free(watch) < (DATA_MIB + 16) << 10:
-            raise Problem("The watch needs %d MiB of free storage. Remove some music." % DATA_MIB)
+            raise Problem("The watch needs %d MiB of free storage. Remove some music.", DATA_MIB)
         say("  data image ...")
         packed, new = "/dev/.actv-data.gz", REMOTE + "/data.img.new"
         try:
@@ -551,8 +609,7 @@ def cmd_install(places, args, watch=None):
     write_partition(watch, places, "recovery", images / "slot.img")
     try:
         watch._run("install", "-r", str(part("actv-start.apk")), timeout=120)
-        say("  the app that starts Android Wear without a computer: %s"
-            % ("installed" if "actv.start" in watch.sh("pm path actv.start") else "could not be installed"))
+        say("  the app that starts Android Wear without a computer: %s", tr("installed") if "actv.start" in watch.sh("pm path actv.start") else tr("could not be installed"))
     except Problem:
         pass
     say("\nDone. Start Android Wear with the app \"Android Wear\" on the watch, or with: motoactv.py start\n"
@@ -575,6 +632,8 @@ def cmd_uninstall(places, args):
     image = folder / info["partitions"]["recovery"]["file"]
     if digest(image) != info["partitions"]["recovery"]["md5"]:
         raise Problem("The backup of the recovery partition is damaged.")
+    if not confirm("uninstall"):
+        raise Problem("Nothing was written to the watch.")
     step("Restoring the recovery partition")
     write_partition(watch, places, "recovery", image)
     watch._run("uninstall", "actv.start", timeout=120)
@@ -589,6 +648,7 @@ def cmd_all(places, args):
     watch = cmd_check(places, args)
     cmd_backup(places, args, watch)
     cmd_build(places, args, watch)
+    watch = cmd_check(places, args)     # a good while later: is it still there, and fit?
     cmd_install(places, args, watch)
 
 
