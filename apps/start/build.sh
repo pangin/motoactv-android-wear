@@ -43,7 +43,7 @@ KEY="$T/actv-start.jks"
 umask 077
 [ -s "$KEY" ] || keytool -genkeypair -keystore "$(hostpath "$KEY")" -storepass actvdebug -keypass actvdebug \
   -alias start -keyalg RSA -keysize 2048 -sigalg SHA1withRSA -validity 10950 -dname 'CN=MOTOACTV Start local' >/dev/null 2>&1
-jarsigner -directsign -keystore "$(hostpath "$KEY")" -storepass actvdebug -keypass actvdebug \
+jarsigner -keystore "$(hostpath "$KEY")" -storepass actvdebug -keypass actvdebug \
   -sigalg SHA1withRSA -digestalg SHA1 "$(hostpath "$W/start.apk")" start >/dev/null 2>&1
 jar tf "$(hostpath "$W/start.apk")" | grep -q '^META-INF/START.RSA' || die "not signed"
 cp "$W/start.apk" "$OUT"

@@ -131,6 +131,11 @@ ash "busybox rm -f $STAGE" >/dev/null
 # ── host-side checksums ─────────────────────────────────────────────────────
 ( cd "$OUT" && for f in *.img *.bin; do [ -f "$f" ] && printf '%s  %s\n' "$(sha256_of "$f")" "$f"; done > SHA256SUMS )
 
+for f in "$OUT"/mmcblk1p13.img; do
+  if [ -f "$f" ] && port_image "$f"; then
+    warn "the recovery partition holds this port, not the watch's own recovery: keep the earlier backup"
+  fi
+done
 log "done: $(du -sh "$OUT" | cut -f1) in $OUT"
 if [ "$FAIL" = 0 ]; then
   ok "every partition read back identically twice"

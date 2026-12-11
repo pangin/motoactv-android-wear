@@ -8,8 +8,8 @@
 #   1. if an image from the recovery slot is running, restart: every restart from the slot leads
 #      to the stock firmware (kernel patch 0002);
 #   2. write the recovery partition back. <recovery image> if given; otherwise the copy that
-#      scripts/backup-partitions.sh took before the port touched the watch, from the newest
-#      $ACTV_PRIVATE/dumps/s0-*/ that has one;
+#      scripts/backup-partitions.sh took before the port touched the watch, from the oldest
+#      $ACTV_PRIVATE/dumps/s0-*/ that has one and whose copy is not an image of the port;
 #   3. with --files, remove actv-wear/ from the media partition: the system and data images of
 #      every build, with all a build stored in its /data (pairing, settings). Without --files
 #      they stay, and writing a build's slot image again brings that build back as it was.
@@ -50,8 +50,10 @@ EOF
 [ -n "${SLOT:-}" ] || die "no partition named 'recovery' on this watch"
 SLOT_BYTES=$((BLOCKS * 1024))
 if [ -z "$IMG" ]; then
-  for d in $(ls -d "$ACTV_PRIVATE"/dumps/s0-*/ 2>/dev/null | sort -r); do
+  for d in $(ls -d "$ACTV_PRIVATE"/dumps/s0-*/ 2>/dev/null | sort); do
     if [ -f "$d$SLOT.img" ] && awk -F'\t' -v n="$SLOT" '$1 == n && $NF == "ok" { f = 1 } END { exit !f }' "$d/MANIFEST.tsv" 2>/dev/null; then
+      # A backup made with the port already in the slot holds the port, not the way back.
+      if port_image "$d$SLOT.img"; then warn "not used, it is an image of the port: $d$SLOT.img"; continue; fi
       IMG="$d$SLOT.img"; break
     fi
   done

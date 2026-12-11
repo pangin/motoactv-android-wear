@@ -246,7 +246,7 @@ service actv-face-check /system/bin/sh /recover-face.sh
 on property:sys.boot_completed=1
     start actv-no-omni
     start actv-face-check
-    # A mark on the media partition that Wear has started, for the stock firmware (apps/start).
+    # A mark on the media partition that Wear has started, for the stock firmware to see.
     mkdir /mnt/media/actv-wear/KGW42N/started 0700 root root
 
 # The always-on screen does not work here (see default.prop). The watch and the phone each have a
