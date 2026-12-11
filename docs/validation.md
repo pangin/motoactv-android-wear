@@ -528,3 +528,18 @@ start. Stock 2.3.4 came back, and every hash matched at 03:52:37.
 | Update check | **pass**: HTTP 200 with an empty list, 16 s after the link |
 | The menu route, Settings to the checker | **pass**, with the screen kept on by hand: the test's own pauses are longer than the screen stays lit |
 | An alert on the sleeping watch | not tried: the cable stayed in |
+
+### 2026-12-11, 14:00: the alert again, and a cable pulled during the restore
+
+The same images, one start: home at 77 s, phone linked at 173 s. An alert
+posted on the phone with the cable in was on the watch within the half minute
+it was looked for, and left the sleeping screen dark, as Wear's rule for a
+charging watch says.
+
+Without the cable: still not tried. The request to take it out did not reach
+the person in time, the run gave up after its ten minutes, and the cable came
+out while the stock firmware was being put back. That stopped the restore
+between the recovery slot and the system image. Stock was already running; with
+the cable back the separate restore finished, and every hash matched at
+14:22:59.
+
