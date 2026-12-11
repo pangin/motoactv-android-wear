@@ -63,6 +63,22 @@ add transplant/kgw42n/soft.prop /default.prop 0644 0 0
 patch /lib/hw/bluetooth.default.so 0xd0dd5 4d6f746f20333630 4d4f544f41435456
 patch /lib/hw/bluetooth.default.so 0x10574b 4d6f746f20333630 4d4f544f41435456
 
+# UdpServer::read has one iovec but passes sizeof(iovec), 8, as msg_iovlen.
+# On the MOTOACTV kernel the extra stack entries can make verify_iovec return
+# EMSGSIZE before the UDP socket is read. Set msg_iovlen to 1, not bytes.
+# KGW42N at 0x537a is Thumb movs r3,#8, stored into msghdr.msg_iovlen.
+patch /bin/ClockworkProxy 0x537a 0823 0123
+
+# PairRequestReceiver opens PairActivity for a real Bluetooth pairing request. Its
+# doComplete() finishes only that dialog, leaving MainActivity as the default HOME.
+# On successful pairing, delegate to MainActivity.doComplete(false) so the normal
+# completion path disables the setup activity. Do not synthesize a bond or change
+# Bluetooth checks. The replacement keeps the code item length, reserves two outgoing
+# registers, and updates the embedded Dalvik Adler-32, preserving the original DEX ID.
+patch /priv-app/ClockworkSetup.odex 0x30 09283b43 30277215
+patch /priv-app/ClockworkSetup.odex 0x6ec74 0100 0200
+patch /priv-app/ClockworkSetup.odex 0x6ec80 71004f0d0000f810930000000e00 1201fa2050011000000000000e00
+
 # The hardware composer only reads vsync from a sysfs file the 2.6.32 display driver lacks.
 rm /lib/hw/hwcomposer.minnow.so
 
