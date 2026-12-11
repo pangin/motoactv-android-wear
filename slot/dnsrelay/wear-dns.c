@@ -1,10 +1,15 @@
-/* KGW42N loopback DNS-over-TCP relay. GPL-2.0. No libc; ARMv7 EABI. */
+/* Loopback DNS-over-TCP relay. GPL-2.0. No libc; ARMv7 EABI. */
 enum {
     NR_exit = 1, NR_read = 3, NR_close = 6, NR_getppid = 64, NR_poll = 168, NR_prctl = 172,
     NR_setgroups = 206, NR_setuid = 213, NR_setgid = 214,
     NR_clock_gettime = 263, NR_socket = 281, NR_bind = 282, NR_connect = 283,
     NR_sendto = 290, NR_recvfrom = 292, NR_getsockopt = 295
 };
+/* Whose connections the relay's are (build.sh --uid). 4.4W.1 sends every user's TCP to the phone,
+ * so nobody (9999) does. 4.4W.2 sends those of packages on the system image and of root only. */
+#ifndef RELAY_UID
+#define RELAY_UID 9999
+#endif
 enum {
     AF_INET = 2, SOCK_STREAM = 1, SOCK_DGRAM = 2, SOCK_NONBLOCK = 04000,
     POLLIN = 1, POLLOUT = 4, SOL_SOCKET = 1, SO_ERROR = 4,
@@ -132,7 +137,7 @@ static int run(void)
     /* The board supervisor needs root for the firewall. DNS data never does. */
     if (SYS(setgroups, 1, &inet_group, 0, 0, 0, 0) < 0 ||
         SYS(setgid, 9999, 0, 0, 0, 0, 0) < 0 ||
-        SYS(setuid, 9999, 0, 0, 0, 0, 0) < 0 ||
+        SYS(setuid, RELAY_UID, 0, 0, 0, 0, 0) < 0 ||
         /* Set PR_SET_PDEATHSIG after the UID change, which clears it. */
         SYS(prctl, 1, 15, 0, 0, 0, 0) < 0 || parent <= 1 ||
         SYS(getppid, 0, 0, 0, 0, 0, 0) != parent)
