@@ -26,7 +26,6 @@ An apk of the system image is taken for what it is as long as its manifest still
 signature, so such an apk needs no new signature. What zlib makes of the same bytes can differ
 between its versions, in length too. Standard library only.
 """
-from pathlib import Path
 import struct
 import sys
 import zipfile
@@ -117,7 +116,7 @@ def deflated(data):
 
 
 def show(path, name):
-    raw = Path(path).read_bytes()
+    raw = open(path, "rb").read()
     e = locate(raw, name)
     data = content(raw, e, name)
     print("%s: %s, %d bytes in the file at 0x%x, %d bytes unpacked, CRC-32 %08x, extra field %d bytes"
@@ -128,7 +127,7 @@ def show(path, name):
 
 
 def lines(path, name, where, edits):
-    raw = Path(path).read_bytes()
+    raw = open(path, "rb").read()
     e = locate(raw, name)
     new = changed(content(raw, e, name), edits, name)
     stream = new if e.method == 0 else deflated(new)
@@ -144,29 +143,12 @@ def lines(path, name, where, edits):
         places.append((e.dd, sizes))
     for at, now in sorted(places):
         was = raw[at:at + len(now)]
-        # A stored resources.arsc can be several MiB even when only a few bytes
-        # change. Emit bounded runs of differing bytes, not the entire entry as
-        # two shell arguments. This also bounds runs in recompressed XML.
-        start = None
-        for i, (a, b) in enumerate(zip(was, now)):
-            if a != b:
-                if start is None:
-                    start = i
-                if i + 1 - start == 1024:
-                    print("patch %s 0x%x %s %s" %
-                          (where, at + start, was[start:i+1].hex(), now[start:i+1].hex()))
-                    start = None
-            elif start is not None:
-                print("patch %s 0x%x %s %s" %
-                      (where, at + start, was[start:i].hex(), now[start:i].hex()))
-                start = None
-        if start is not None:
-            print("patch %s 0x%x %s %s" %
-                  (where, at + start, was[start:].hex(), now[start:].hex()))
+        if was != now:
+            print("patch %s 0x%x %s %s" % (where, at, was.hex(), now.hex()))
 
 
 def check(before, after, name, edits):
-    a, b = Path(before).read_bytes(), Path(after).read_bytes()
+    a, b = open(before, "rb").read(), open(after, "rb").read()
     if len(a) != len(b):
         sys.exit("the files differ in length")
     ea, eb = locate(a, name), locate(b, name)
@@ -180,12 +162,10 @@ def check(before, after, name, edits):
         a[start:end] = b[start:end] = bytes(end - start)
     if a != b:
         sys.exit("the files differ outside %s" % name)
-    with zipfile.ZipFile(after) as patched:
-        bad = patched.testzip()
-        count = len(patched.namelist())
+    bad = zipfile.ZipFile(after).testzip()
     if bad:
         sys.exit("%s no longer has its CRC-32" % bad)
-    print("%s: changed as written, %d entries read back" % (name, count))
+    print("%s: changed as written, %d entries read back" % (name, len(zipfile.ZipFile(after).namelist())))
 
 
 def main():

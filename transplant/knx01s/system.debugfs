@@ -1,0 +1,140 @@
+# KNX01S (4.4W.2) system image: every change of W.1's three recipes (transplant/kgw42n/) in one,
+# with the places found again in this build. Applied to the donor scripts/reconstruct-knx01s.py
+# rebuilds:
+#   scripts/transplant.sh <donor> transplant/knx01s/system.debugfs <output> <backup>/mmcblk1p18.img <vendor directory>
+# Before it: scripts/fetch-sgx.sh, apps/faces/build.sh and apps/updates/build.sh (docs/install.md).
+# Why each change is made is written in W.1's recipes; here is what differs. How each place was
+# checked is in rungs/03-knx01s.md. Not tried on a watch yet.
+
+# -- Screen 
+# SurfaceFlinger: two frame buffers (W.1: 0x1d22a).
+patch /lib/libsurfaceflinger.so 0x1d26a 0321 0221
+# A window takes its EGL config's own format. The same places as in W.1.
+patch /lib/libEGL.so 0xe75e 43f22102 43f22e02
+patch /lib/libEGL.so 0xe76c 0499002926dc ddf810a028e0
+# framework-res.apk: no outset below the screen (Theme.Micro, Theme.Micro.Light), not round, and
+# the CRC-32 of resources.arsc in its two places.
+patch /framework/framework-res.apk 0x887f44 001e0000 00000000
+patch /framework/framework-res.apk 0x887ff0 001e0000 00000000
+patch /framework/framework-res.apk 0xaae4dc ffffffff 00000000
+patch /framework/framework-res.apk 0x3953ad 09e4af8f fd841393
+patch /framework/framework-res.apk 0xb0e115 09e4af8f fd841393
+# Motorola's watch faces fill their window.
+zpatch /priv-app/MotoManagerPrebuilt.apk res/layout/main.xml 331 0500400100 10ffffffff 351 0500400100 10ffffffff
+
+# -- Phone and network 
+# The Bluetooth name.
+patch /lib/hw/bluetooth.default.so 0xd11a3 4d6f746f20333630 4d4f544f41435456
+patch /lib/hw/bluetooth.default.so 0x10577b 4d6f746f20333630 4d4f544f41435456
+# UdpServer::read: one iovec, not eight. This build loads the 8 into r0 (movs r0, #8).
+patch /bin/ClockworkProxy 0x530e 0820 0120
+# PairActivity.doComplete goes on to MainActivity.doComplete(false), which makes the home the
+# launcher: the method of W.1, byte for byte but for one method index, and the same vtable slot.
+patch /priv-app/ClockworkSetup.odex 0x30 84edb761 9aecf6c5
+patch /priv-app/ClockworkSetup.odex 0x7bfe8 0100 0200
+patch /priv-app/ClockworkSetup.odex 0x7bff4 7100600d0000f810930000000e00 1201fa2050011000000000000e00
+
+# -- Moto 360 features this watch cannot use 
+# The Moto 360's updater moved to classes2.dex. Its receiver does nothing (return-void, and
+# no-ops so that the entry packs no longer than it was), its service ends at once (const/4 v0, 2;
+# return v0: START_NOT_STICKY).
+zpatch /priv-app/PrebuiltGmsCoreForClockworkWearable.apk classes2.dex 8 f324e29b 09136a68 0x23ea64 12101a0194302202d7191a03614b7020a59232006e20ad9272000c026e10b49202000c027120801721007100053000000c01380714006e10133001000c016e10b30107000c026e20749221000a01380106007130745a7600 0e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 0x23f440 170000974901 12200f000000
+# "OK Google": the watch has no microphone.
+patch /priv-app/ClockworkHomeGoogle.odex 0x30 402e516b 082d03e1
+patch /priv-app/ClockworkHomeGoogle.odex 0x109724 f2302400 0e000000
+
+# Bluetooth headphones are new in this build. Off, as in W.1, until they have been tried on the
+# watch: Bluetooth.apk's profile_supported_a2dp, and config_supportsBluetoothHeadsets in the
+# settings, which shows the menu. Without these six lines they are the donor's.
+patch /app/Bluetooth.apk 0x51ac0 ffffffff 00000000
+patch /app/Bluetooth.apk 0xc4bc 7c6b97c2 9cd92684
+patch /app/Bluetooth.apk 0x7b58e 7c6b97c2 9cd92684
+patch /priv-app/ClockworkSettings.apk 0x66b44 ffffffff 00000000
+patch /priv-app/ClockworkSettings.apk 0x1bf53 9a447196 add95fbb
+patch /priv-app/ClockworkSettings.apk 0x6b489 9a447196 add95fbb
+
+# What Android lists of this watch: no heart rate, gyroscope, step counter, low-energy Bluetooth,
+# microphone or compass. GPS, new in 4.4W.2, is not in the donor's list either.
+rm /etc/permissions/android.hardware.sensor.heartrate.xml
+rm /etc/permissions/android.hardware.sensor.gyroscope.xml
+rm /etc/permissions/android.hardware.sensor.stepcounter.xml
+rm /etc/permissions/android.hardware.bluetooth_le.xml
+rm /etc/permissions/wearable_core_hardware.xml
+add transplant/kgw42n/wearable_core_hardware.xml /etc/permissions/wearable_core_hardware.xml 0644 0 0
+
+# Google's Fitness, for a step counter and a heart rate sensor.
+rm /app/ClockworkFitness.apk
+rm /app/ClockworkFitness.odex
+
+# Hardware modules, programs and firmware for Moto 360 parts this watch lacks.
+rm /lib/hw/hwcomposer.minnow.so
+rm /lib/hw/sensors.minnow.so
+rm /lib/hw/audio.primary.minnow.so
+rm /lib/hw/power.minnow.so
+rm /etc/firmware/m4sensorhub-p0_minnow.bin
+rm /etc/firmware/m4sensorhub-p1_casper.bin
+rm /etc/firmware/m4sensorhub-p2_5_minnow.bin
+rm /bin/m4setup
+rm /etc/firmware/VRGain.bin
+rm /etc/firmware/aonvr1.bin
+rm /etc/firmware/aonvr2.bin
+rm /etc/firmware/vr_am.bin
+rm /etc/firmware/vr_lm.bin
+rm /etc/firmware/vr_version.txt
+rm /bin/adspd
+rm /etc/firmware/TIInit_11.8.32.bts
+rm /etc/firmware/wl1851.bin
+rm /etc/firmware/wl1851_LE.bin
+rm /etc/firmware/ti-connectivity/wl18xx-fw-2.bin
+rm /etc/firmware/ti-connectivity/wl18xx-conf.bin
+rm /etc/firmware/ti-connectivity/wl1271-nvs.bin
+rmdir /etc/firmware/ti-connectivity
+
+# These address the donor's partitions by number: on this watch they are other partitions.
+rm /bin/setup_fs
+rm /bin/mbm_spy
+
+# -- The watch's own programs 
+# Charging, the sensor processor and its sensors.
+stock /bin/battd /bin/battd 0755 0 2000
+stock /bin/msp430 /bin/msp430 0755 0 2000
+mkdir /etc/mspfirmware
+stock /etc/mspfirmware/mspfirmware.bin /etc/mspfirmware/mspfirmware.bin 0644 0 0
+stock /etc/mspfirmware/version.txt /etc/mspfirmware/version.txt 0644 0 0
+stock /lib/hw/sensors.G2.so /lib/hw/sensors.mapphone_umts.so 0644 0 0
+
+# -- GPU: the Defy's PowerVR 1.10 in place of the donor's 1.12 (transplant/kgw42n/sgx.debugfs) 
+rm /lib/egl/libEGL_POWERVR_SGX530_125.so
+rm /lib/egl/libGLESv1_CM_POWERVR_SGX530_125.so
+rm /lib/egl/libGLESv2_POWERVR_SGX530_125.so
+rm /lib/hw/gralloc.omap3.so
+rm /lib/libIMGegl.so
+rm /lib/libPVRScopeServices.so
+rm /lib/libglslcompiler.so
+rm /lib/libpvr2d.so
+rm /lib/libpvrANDROID_WSEGL.so
+rm /lib/libsrv_init.so
+rm /lib/libsrv_um.so
+rm /lib/libusc.so
+rm /bin/pvrsrvctl_SGX530_125
+vendor libEGL_POWERVR_SGX530_125.so /lib/egl/libEGL_POWERVR_SGX530_125.so 0644 0 0
+vendor libGLESv1_CM_POWERVR_SGX530_125.so /lib/egl/libGLESv1_CM_POWERVR_SGX530_125.so 0644 0 0
+vendor libGLESv2_POWERVR_SGX530_125.so /lib/egl/libGLESv2_POWERVR_SGX530_125.so 0644 0 0
+vendor gralloc.omap3.so /lib/hw/gralloc.omap3.so 0644 0 0
+vendor libIMGegl.so /lib/libIMGegl.so 0644 0 0
+vendor libPVRScopeServices.so /lib/libPVRScopeServices.so 0644 0 0
+vendor libglslcompiler.so /lib/libglslcompiler.so 0644 0 0
+vendor libpvr2d.so /lib/libpvr2d.so 0644 0 0
+vendor libpvrANDROID_WSEGL.so /lib/libpvrANDROID_WSEGL.so 0644 0 0
+vendor libsrv_init.so /lib/libsrv_init.so 0644 0 0
+vendor libsrv_um.so /lib/libsrv_um.so 0644 0 0
+vendor libusc.so /lib/libusc.so 0644 0 0
+vendor pvrsrvinit /bin/pvrsrvinit 0755 0 2000
+
+# -- This project's apps 
+# Two watch faces for a rectangle.
+add private/bin/faces.apk /app/ActvFaces.apk 0644 0 0
+# The update checker, and Settings > About > System updates to lead to it.
+patch /priv-app/ClockworkSettings.odex 0x30 ee8716f3 ea8710fb
+patch /priv-app/ClockworkSettings.odex 0x1711f0 616e64726f69642e73657474696e67732e53595354454d5f5550444154455f53455454494e4753 616e64726f69642e73657474696e67732e53595354454d5f5550444154455f4d4f544f41435456
+add private/out/actv-updates.apk /app/ActvUpdates.apk 0644 0 0

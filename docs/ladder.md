@@ -35,6 +35,7 @@ inside each image, recorded once the image has been unpacked:
 | Rung | Build | Home app version |
 |---|---|---|
 | 1 | `KGW42N` | 1.0.1.1387258 |
+| 3 | `KNX01S` | 1.0.1.1526154 |
 
 ## What each rung is expected to add
 
