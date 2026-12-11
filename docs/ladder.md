@@ -62,10 +62,11 @@ replaced by findings as the rungs are reached.
 | D | Touch and the hardware buttons work | swipes through the home screens |
 | E | Three reboots in a row come back with data intact | settings changed before are still there |
 | F | Leaving is clean | a reboot from Wear lands in the stock firmware, and the watch charges while powered off |
-| G | Optional: paired with a phone | notifications arrive |
+| G | Phone pairing and setup | watch exits setup normally, reconnect and notification tests pass |
+| H | Stock hardware regression | [hardware and software gates](validation.md) checked on the watch |
 
-A to F close a rung. G is optional because it depends on a companion app and on Google services
-of 2014 to 2016 that may no longer answer.
+A to H close a rung. Record a blocked dependency or an unverified stock feature as such rather
+than advancing with an assumed pass.
 
 ## Rung 1 in steps
 

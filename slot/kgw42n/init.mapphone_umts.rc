@@ -10,6 +10,10 @@ on init
     mkdir /mnt/media 0700 root root
     mkdir /tmp 0755 root root
     mkdir /pds 0775 system system
+    # What wakes the watch (kernel patch 0008): 1 a tap on it, 2 the wrist raised after a shake,
+    # 3 both. The driver reads it once the sensor processor's firmware is loaded,
+    # so it is set before any service starts.
+    write /sys/module/msp430/parameters/gestures 3
 
 on fs
     # 1777: the donor is a user build, its adbd runs as shell and must be able to create /tmp/stay
@@ -22,7 +26,16 @@ on fs
     # stays, and every start is a first start.
     mount tmpfs tmpfs /data mode=0771,uid=1000,gid=1000
     mount ext4 loop@/mnt/media/actv-wear/KGW42N/data.img /data noatime nosuid nodev
-    mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001
+    # A limit, because the donor's updater reserves its download here and this is RAM. The updater
+    # itself is turned off below; the limit holds on the first start, before that has happened.
+    mount tmpfs tmpfs /cache mode=0770,uid=1000,gid=2001,size=16m
+
+    # "Reset device" (see the script). The command has to outlive a restart, and /cache does not.
+    # Here, before anything is put into /data. Without an answer in a minute Android starts.
+    start actv-reset
+    wait /dev/actv-reset-done 60
+    mkdir /data/actv-recovery 0770 system cache
+    symlink /data/actv-recovery /cache/recovery
 
     # The battery's calibration for battd, where it looks for it: /pds/public/battd/. The stock
     # firmware has the pds partition there, which holds everything particular to the unit. Here
@@ -99,10 +112,12 @@ on post-fs-data
     chmod 0660 /dev/msp430
 
 on boot
+# development only: build.sh --release leaves out what stands between these two lines
     start adbd
     # A debug switch of the kernel's DSI driver: the kernel log gets "fps * 100: <n>" for every
     # second in which frames were handed to the panel. adb is not root here, so init sets it.
     write /sys/module/omapdss/parameters/dsi_fps 1
+# end of development only
     # The light sensor. The kernel's driver (leds-cpcap-als) reads it through the power
     # management chip's converter and reports on the input device "als", which the sensor
     # module listens to. But it reads once when it starts and then only while this node holds
@@ -128,6 +143,11 @@ service pvrsrv /system/bin/pvrsrvinit
     class core
     user root
     oneshot
+
+# The donor uses this Binder service to carry the watch network over the phone.
+# Keep only this service from the donor board file, not its hardware daemons.
+service clockwork_proxy /system/bin/ClockworkProxy
+    class main
 
 # The FUSE daemon behind /mnt/shell/emulated, as on the Moto 360 (1023 is media_rw).
 service sdcard /system/bin/sdcard -u 1023 -g 1023 -l /data/media /mnt/shell/emulated
@@ -155,23 +175,86 @@ service msp430 /system/bin/msp430 boot
     class main
     oneshot
 
+# development only
 # For the tests: everything the touch screen's driver reports, with the kernel's timestamps,
 # whether Android accepts the device or not. scripts/slot-test.sh collects /tmp/touch.txt.
-service touchlog /system/bin/sh -c "for e in /sys/class/input/event*; do case $(cat $e/device/name) in cyttsp3-i2c) exec getevent -lt /dev/input/${e##*/} > /tmp/touch.txt 2>&1;; esac; done"
+service touchlog /system/bin/sh -c "ulimit -f 1024 || exit 1; for e in /sys/class/input/event*; do case $(cat $e/device/name) in cyttsp3-i2c) exec getevent -lt /dev/input/${e##*/} > /tmp/touch.txt 2>&1;; esac; done"
     class main
     user shell
     group input
+    disabled
     oneshot
 
 # For the tests: every event of the buttons as the kernel reports it, in /tmp/keys-<device>.bin
 # (struct input_event, 16 bytes each). dd writes each event as it comes; getevent would hold the
 # last kB back in its buffer, which for a few key presses is all of them.
-service keylog /system/bin/sh -c "for e in /sys/class/input/event*; do n=$(cat $e/device/name); case $n in cpcap-key|sholes-keypad|hs-key) dd if=/dev/input/${e##*/} of=/tmp/keys-$n.bin bs=16 2>/dev/null & ;; esac; done; wait"
+service keylog /system/bin/sh -c "ulimit -f 1024 || exit 1; for e in /sys/class/input/event*; do n=$(cat $e/device/name); case $n in cpcap-key|sholes-keypad|hs-key) dd if=/dev/input/${e##*/} of=/tmp/keys-$n.bin bs=16 2>/dev/null & ;; esac; done; wait"
     class main
     user shell
     group input
+    disabled
     oneshot
 
+on property:debug.actv.inputlog=1
+    start touchlog
+    start keylog
+
+on property:debug.actv.inputlog=0
+    stop touchlog
+    stop keylog
+# end of development only
+
+# The signed MotoManager APK also contains working faces; preserve the APK and
+# disable only its unsupported health components after PackageManager is ready.
+service actv-no-omni /system/bin/sh /disable-unsupported-health.sh
+    class main
+    user system
+    group system
+    disabled
+    oneshot
+
+# A cable that is put in while Wear runs (see the script).
+service actv-usb-cable /system/bin/sh /usb-cable.sh
+    class main
+    user root
+
+# Empties /data when Android's reset has asked for it.
+service actv-reset /system/bin/sh /wipe-data.sh
+    class main
+    user root
+    disabled
+    oneshot
+
+# /data is a file on another file system. One pass of sync can leave the last writes, a reset's
+# command among them, in that file's pages.
+service actv-sync /system/bin/sh -c "sync; sync"
+    class main
+    user root
+    disabled
+    oneshot
+
+on property:sys.shutdown.requested=*
+    start actv-sync
+
+# A watch face that stays black after the start (see the script).
+service actv-face-check /system/bin/sh /recover-face.sh
+    class main
+    user root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start actv-no-omni
+    start actv-face-check
+    # A mark on the media partition that Wear has started, for the stock firmware to see.
+    mkdir /mnt/media/actv-wear/KGW42N/started 0700 root root
+
+# The always-on screen does not work here (see default.prop). The watch and the phone each have a
+# switch for it.
+on property:persist.sys.disable_ambient=false
+    setprop persist.sys.disable_ambient true
+
+# development only
 # For development: root for a test. The donor is a user build, whose adbd always runs as shell,
 # and some things only root may do (the package manager refuses a shell that disables a system
 # package). "setprop debug.actv.root 1" makes init run /data/local/tmp/actv-root.sh once as
@@ -185,6 +268,7 @@ service actv-root /system/bin/sh /data/local/tmp/actv-root.sh
 
 on property:debug.actv.root=1
     start actv-root
+# end of development only
 
 # USB mode for adb, and the way home: restart into the stock firmware after 7 minutes unless
 # /tmp/stay exists (see slot/slotguard). Independent of /system.

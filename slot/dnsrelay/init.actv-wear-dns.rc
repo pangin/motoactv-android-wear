@@ -1,0 +1,18 @@
+# Optional KGW42N DNS-only fallback for the phone's TCP proxy.
+on property:sys.boot_completed=1
+    start actv_dns_relay
+
+service actv_dns_relay /system/bin/sh /sbin/wear-dns-start.sh
+    class main
+    disabled
+    user root
+
+# Android init can stop the whole process group without giving the shell a trap.
+on property:init.svc.actv_dns_relay=stopped
+    start actv_dns_cleanup
+
+service actv_dns_cleanup /system/bin/sh /sbin/wear-dns-start.sh --cleanup-only
+    class main
+    disabled
+    oneshot
+    user root

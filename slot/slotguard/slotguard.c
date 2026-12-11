@@ -15,8 +15,15 @@
  *    puts the watch to sleep would otherwise stop the countdown. The lock is given back when
  *    slotguard stays.
  *
+ * 4. A second process counts 30 seconds longer and then asks the kernel for an emergency restart
+ *    (SysRq "b"), which flushes nothing and leads to the stock firmware as well. Flushing can
+ *    block for good on a system that is out of memory, since /data is behind a loop device on a
+ *    file system whose writes need memory themselves: on 2026-12-10 a 4.4W system stopped
+ *    answering and did not restart when the time was up. Both processes are kept from the
+ *    kernel's out-of-memory killer.
+ *
  * -n is a dry run for trying the binary on the stock firmware: no USB write, no wake lock, no
- * restart.
+ * restart. It says when either process would restart the watch.
  *
  * Why a binary and not a shell script: an image in the slot must find its way back even when the
  * system partition did not mount, and the ramdisk has no shell of its own. So: no C library,
@@ -24,6 +31,7 @@
  */
 
 #define SYS_exit        1
+#define SYS_fork        2
 #define SYS_write       4
 #define SYS_open        5
 #define SYS_close       6
@@ -41,6 +49,8 @@
 
 #define USB_PHASE   30     /* seconds during which the USB mode is (re)selected */
 #define USB_EVERY    3
+#define GRACE       30     /* seconds the plain restart gets before the emergency one */
+#define TRIGGER     "/proc/sysrq-trigger"
 
 static long sc(long n, long a, long b, long c, long d)
 {
@@ -134,6 +144,43 @@ static void wake_lock(int hold)
     }
 }
 
+static int staying(void)
+{
+    return sc(SYS_access, (long)"/tmp/stay", F_OK, 0, 0) == 0;
+}
+
+static void quit(long status);
+
+/* The second process. What it needs at the end it opens now, while there is memory to do it. */
+static void last_resort(long total, int dry)
+{
+    long trigger, t;
+
+    if (sc(SYS_fork, 0, 0, 0, 0) != 0)
+        return;                     /* the first process, or no second one to be had */
+    trigger = dry ? -1 : sc(SYS_open, (long)TRIGGER, O_WRONLY, 0, 0);
+    for (t = 0; t < total + GRACE; t++) {
+        nap(1);
+        if (t >= USB_PHASE && staying())
+            quit(0);
+    }
+    if (dry) {
+        say("dry run: emergency restart would come now", -1);
+        quit(0);
+    }
+    sc(SYS_write, trigger, (long)"b", 1, 0);
+    quit(1);
+}
+
+static void spare_from_oom(void)
+{
+    long fd = sc(SYS_open, (long)"/proc/self/oom_adj", O_WRONLY, 0, 0);
+    if (fd >= 0) {
+        sc(SYS_write, fd, (long)"-17", 3, 0);
+        sc(SYS_close, fd, 0, 0, 0);
+    }
+}
+
 static long parse_seconds(const char *s)
 {
     long v = 0;
@@ -167,13 +214,16 @@ void slotguard_main(long *sp)
         quit(2);
     }
     say(dry ? "dry run, would restart after seconds:" : "restart after seconds:", total);
-    if (!dry)
+    if (!dry) {
         wake_lock(1);
+        spare_from_oom();           /* the second process inherits it */
+    }
+    last_resort(total, dry);
 
     while (t < total) {
         if (t < USB_PHASE && !dry)
             select_usb_mode();
-        if (t >= USB_PHASE && sc(SYS_access, (long)"/tmp/stay", F_OK, 0, 0) == 0) {
+        if (t >= USB_PHASE && staying()) {
             say("/tmp/stay found, staying", -1);
             if (!dry)
                 wake_lock(0);
@@ -183,7 +233,7 @@ void slotguard_main(long *sp)
         t += t < USB_PHASE ? USB_EVERY : 1;
     }
 
-    if (sc(SYS_access, (long)"/tmp/stay", F_OK, 0, 0) == 0) {
+    if (staying()) {
         say("/tmp/stay found, staying", -1);
         if (!dry)
             wake_lock(0);

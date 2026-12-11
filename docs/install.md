@@ -21,16 +21,18 @@ firmware. A restart from the build leads back to the stock firmware.
 
 | Rung | Build | State of the installation |
 |---|---|---|
-| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`) unless `/tmp/stay` exists. Since the seventeenth attempt it charges the battery while it runs (the stock firmware's `battd`); before that it drained it, cable or not. Since the twenty-fifth attempt its system image is the one that draws through the GPU (both recipes of step 2 below); the first recipe's image alone, `system-sw.img`, is a complete image too, drawing in software with red and blue exchanged on the panel. adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
+| 1 | `KGW42N` | released as source in `motoactv-w1-1` ([log](../rungs/01-kgw42n.md), [what was verified](validation.md#release-motoactv-w1-1)). What the procedure below installs is the development image, the one the verification rests on: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`) unless `/tmp/stay` exists. Since the seventeenth attempt it charges the battery while it runs (the stock firmware's `battd`); before that it drained it, cable or not. Since the twenty-fifth attempt its system image is the one that draws through the GPU (the first two recipes of step 2 below); the first recipe's image alone, `system-sw.img`, is a complete image too, drawing in software with red and blue exchanged on the panel. adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
 
-A build whose rung has closed is left installed on the project's watch, gets a row here, and a
-package for the recovery.
+Released source is on GitHub under a signed tag.
+[`github-ota.md`](github-ota.md#verify-source-before-building-a-release) shows how to check it
+before building from it.
 
 ## Before
 
 - A MOTOACTV whose stock firmware is rooted and has USB debugging on (`adb shell id` answers
-  `uid=0`), with a recovery partition that boots unsigned images. Measured on one unit:
-  [`safety.md`](safety.md).
+  `uid=0`), with a recovery partition that boots unsigned images. Measured on one 8 GB unit:
+  [`safety.md`](safety.md). A 16 GB watch may number its partitions differently, and nothing
+  here checks that; the build expects the media partition to be `mmcblk1p22`.
 - The battery at 60 % or more.
 - `scripts/backup-partitions.sh`, once, and its result copied somewhere else. It is the only
   copy of that watch's recovery partition, and `to-stock.sh` restores from it. A build also
@@ -38,7 +40,8 @@ package for the recovery.
   (from the backup of the system partition), the battery's calibration (from the backup of
   pds) and the recovery image whose header the slot image borrows.
 - On the PC: bash (Git Bash on Windows), `adb`, `python3`, Docker, and a JDK (11 or newer)
-  for the watch faces.
+  with three Android build tools, for the watch faces and the update checker
+  ([`github-ota.md`](github-ota.md) names them and where they go).
 - Firmware is not in this repository. The donor image is downloaded from a public archive, the
   GPU's userspace libraries from a public repository (`scripts/fetch-sgx.sh`, by the table
   [`../transplant/sgx-defy.tsv`](../transplant/sgx-defy.tsv)), and the rest comes from the
@@ -53,38 +56,47 @@ it does; none of them writes anything but the places in the table above.
 
 ```bash
 P=../actv-private; B=KGW42N; K=$P/dumps/<your backup>
+export ACTV_PRIVATE="$(cd "$P" && pwd)"
+mkdir -p $P/bin $P/out $P/work/bt $P/transplanted/$B $P/slot-images
 
 # 1. the donor: download, check, unpack
 scripts/fetch-donor.sh $B
 scripts/unpack-donor.py $P/donors/$B/factory.zip $P/donors/$B
 
-# 2. the system image: the donor's, with the two recipes of the build applied. The first takes
+# 2. the system image: the donor's, with the three recipes of the build applied. The first takes
 #    the battery daemon, the sensor processor's loader and the sensor module from the backup of
 #    the watch's system. The second puts in the GPU's userspace, which fetch-sgx.sh downloads,
-#    and the watch faces built here, which are linked against the donor's framework-res.apk
+#    and the watch faces built here, which are linked against the donor's framework-res.apk. The
+#    third puts in the update checker and leads Settings > About > System updates to it; build.sh
+#    does not write over an earlier checker
 scripts/transplant.sh $P/donors/$B/system.img transplant/kgw42n/system.debugfs $P/transplanted/$B/system-sw.img $K/mmcblk1p18.img
 scripts/fetch-sgx.sh
 scripts/ext4.py extract $P/donors/$B/system.img framework/framework-res.apk $P/work/framework-res.apk
 apps/faces/build.sh $P/work/framework-res.apk $P/bin/faces.apk
-scripts/transplant.sh $P/transplanted/$B/system-sw.img transplant/kgw42n/sgx.debugfs $P/transplanted/$B/system.img "" $P/vendor/sgx-defy
+scripts/transplant.sh $P/transplanted/$B/system-sw.img transplant/kgw42n/sgx.debugfs $P/transplanted/$B/system-gpu.img "" $P/vendor/sgx-defy
+apps/updates/build.sh $P/work/framework-res.apk $P/out/actv-updates.apk
+scripts/transplant.sh $P/transplanted/$B/system-gpu.img transplant/kgw42n/update-checker.debugfs $P/transplanted/$B/system.img
 
 # 3. an empty /data
 scripts/mkdata.sh $P/transplanted/$B/data.img
 
-# 4. the kernel (about five minutes) and the slot's guard
+# 4. the kernel (about five minutes), the slot's guard and the DNS relay
 kernel/fetch-sources.sh && kernel/fetch-sources.sh g2-wear
 kernel/kbuild.sh --variant wear-4.4
+kernel/kbuild.sh --cp wear-4.4 arch/arm/boot/zImage $P/kernels/wear-4.4/zImage
 slot/slotguard/build.sh $P/bin/slotguard
+slot/dnsrelay/build.sh $P/bin/wear-dns
 
 # 5. two files from the watch: its recovery image, made reachable over adb, and the
 #    Bluetooth chip's init script
 slot/cwm-adb/build.sh $K/mmcblk1p13.img $P/slot-images/cwm-adb.img
-adb pull /system/etc/firmware/wl1271.bin $P/work/bt/stock-wl1271.bin
+MSYS_NO_PATHCONV=1 adb pull /system/etc/firmware/wl1271.bin $P/work/bt/stock-wl1271.bin
 scripts/hci2bts.py $P/work/bt/stock-wl1271.bin $P/work/bt/wl1271.bts
 
-# 6. the slot image
+# 6. the slot image. With the last argument left out the watch finds no names on the Internet
 slot/kgw42n/build.sh $P/slot-images/cwm-adb.img $P/donors/$B/boot.img \
-    $P/kernels/wear-4.4/zImage $P/bin/slotguard $P/slot-images/kgw42n.img $P/work/bt/wl1271.bts
+    $P/kernels/wear-4.4/zImage $P/bin/slotguard $P/slot-images/kgw42n.img $P/work/bt/wl1271.bts \
+    $P/bin/wear-dns
 
 # 7. onto the watch: the files, then the slot
 scripts/stage-system.sh $P/transplanted/$B/system.img $B      # 256 MiB, about 3 minutes
@@ -103,6 +115,22 @@ the stock firmware. See [`../slot/`](../slot/).
 Updating a build keeps its data: write the new slot image, or stage a new system image, and leave
 `data.img` alone. `stage-data.sh` refuses to replace one.
 
+An image to wear is built with `slot/kgw42n/build.sh --release` and the same arguments. It does
+not go back after 7 minutes, only when Android has not started in 5. It has no adb and no root:
+the PC reaches the watch again under the stock firmware. Tried on a PC only so far.
+
+## Starting it without a PC
+
+`apps/start/` is an app for the stock firmware that restarts the watch into the recovery slot:
+
+```bash
+apps/start/build.sh $P/work/framework-res.apk $P/out/actv-start.apk
+adb install -r $P/out/actv-start.apk          # with the stock firmware running
+```
+
+It appears as "Android Wear" and asks for root the first time. It does nothing below 20 %
+battery, or while a script on the PC is writing the slot. Not tried on a watch yet.
+
 ## From the recovery
 
 Not there yet. When a rung closes, its build gets a package for ClockworkMod ("install zip from
@@ -118,15 +146,14 @@ The stock firmware was never changed, so there is little to undo.
 **For the moment**: restart. `adb reboot` from a build leads to the stock firmware, as does
 every other restart out of the slot that was measured (a restart into recovery, a kernel panic,
 an emergency restart), and a normal power-on always starts it. Without a PC: START + POWER for
-about 7 seconds switches the watch off, and switching it on starts the stock firmware. The
+about 7 seconds switches the watch off, and switching it on starts the stock firmware: with a
+`--release` image that is the only way out of a hang. The
 development image also goes back by itself after 7 minutes.
 
-"Reset device" in Android Wear's settings is one of these restarts and nothing more. Android's
-reset is a wipe command in `/cache` and a restart into recovery (as AOSP 4.4 has it; this
-build's code was not read). From the slot that restart leads to the stock firmware, the
-build's `/cache` is in RAM, and no recovery ever reads the command (seen on the watch in the
-thirty-first attempt of rung 1: nothing was wiped). To start a build afresh, its `data.img`
-has to be replaced by an empty one.
+"Reset device" in Android Wear's settings is one of these restarts too, so the stock firmware
+comes up and nothing looks reset. The build's data is emptied the next time the build is
+started (`slot/kgw42n/wipe-data.sh`); until then it is still there. Tested on a PC with the
+donor's shell, not yet on the watch. In an image made before 2026-12-10 the reset wipes nothing.
 
 **For good**:
 
@@ -144,7 +171,7 @@ they stay, and writing a build's slot image again brings the build back as it wa
 By hand, without the scripts, from a root shell on the stock firmware:
 
 ```bash
-adb push <your backup>/mmcblk1p13.img /mnt/sdcard/recovery.img
+MSYS_NO_PATHCONV=1 adb push <your backup>/mmcblk1p13.img /mnt/sdcard/recovery.img
 adb shell 'grep recovery /proc/partitions'                    # the partition: mmcblk1p13 on an 8 GB unit
 adb shell 'dd if=/mnt/sdcard/recovery.img of=/dev/block/mmcblk1p13 bs=4096; sync'
 adb shell 'rm -r /mnt/sdcard/actv-wear /mnt/sdcard/recovery.img'
