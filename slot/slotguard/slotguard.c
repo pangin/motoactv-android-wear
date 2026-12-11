@@ -2,7 +2,7 @@
  * slotguard - keeps an image in the recovery slot of a MOTOACTV reachable and makes it go home.
  * Part of motoactv-android-wear. GPL-2.0.
  *
- *   slotguard <seconds> [-n]
+ *   slotguard <seconds> [-n] [-r]
  *
  * 1. During the first 30 seconds, every 3 seconds, it selects the USB gadget mode the stock
  *    firmware uses for adb by writing "eth_adb" to /dev/usb_device_mode. The driver ignores a mode
@@ -22,6 +22,12 @@
  *    answering and did not restart when the time was up. Both processes are kept from the
  *    kernel's out-of-memory killer.
  *
+ * -r is for an image in the boot partition, with the stock firmware's boot image in the recovery
+ * slot: there a plain restart leads back to the image itself. The restart of point 2 is then one
+ * into the recovery, and VOLUME UP, held for three seconds during the first 30, asks for it at
+ * once. The emergency restart of point 4 cannot ask for the recovery. Needs a kernel command line
+ * without actv_clear_fota.
+ *
  * -n is a dry run for trying the binary on the stock firmware: no USB write, no wake lock, no
  * restart. It says when either process would restart the watch.
  *
@@ -37,20 +43,26 @@
 #define SYS_close       6
 #define SYS_access     33
 #define SYS_sync       36
+#define SYS_ioctl      54
 #define SYS_reboot     88
 #define SYS_nanosleep 162
 
+#define O_RDONLY 0
 #define O_WRONLY 1
 #define F_OK     0
 
 #define LINUX_REBOOT_MAGIC1      0xfee1dead
 #define LINUX_REBOOT_MAGIC2      672274793
 #define LINUX_REBOOT_CMD_RESTART 0x01234567
+#define LINUX_REBOOT_CMD_RESTART2 0xa1b2c3d4
 
 #define USB_PHASE   30     /* seconds during which the USB mode is (re)selected */
 #define USB_EVERY    3
 #define GRACE       30     /* seconds the plain restart gets before the emergency one */
 #define TRIGGER     "/proc/sysrq-trigger"
+#define KEY_BYTES   96
+#define EVIOCGKEY   0x80604518UL    /* _IOC(_IOC_READ, 'E', 0x18, KEY_BYTES) */
+#define KEY_VOLUMEUP 115
 
 static long sc(long n, long a, long b, long c, long d)
 {
@@ -149,6 +161,28 @@ static int staying(void)
     return sc(SYS_access, (long)"/tmp/stay", F_OK, 0, 0) == 0;
 }
 
+/* Is VOLUME UP down on any of the input devices? */
+static int volume_up(void)
+{
+    static char path[] = "/dev/input/event0";
+    unsigned char keys[KEY_BYTES];
+    long i, j, fd, got;
+
+    for (i = 0; i < 10; i++) {
+        path[sizeof path - 2] = '0' + i;
+        fd = sc(SYS_open, (long)path, O_RDONLY, 0, 0);
+        if (fd < 0)
+            continue;
+        for (j = 0; j < KEY_BYTES; j++)
+            ((volatile unsigned char *)keys)[j] = 0;
+        got = sc(SYS_ioctl, fd, (long)EVIOCGKEY, (long)keys, 0);
+        sc(SYS_close, fd, 0, 0, 0);
+        if (got >= 0 && (keys[KEY_VOLUMEUP / 8] >> (KEY_VOLUMEUP % 8) & 1))
+            return 1;
+    }
+    return 0;
+}
+
 static void quit(long status);
 
 /* The second process. What it needs at the end it opens now, while there is memory to do it. */
@@ -206,11 +240,16 @@ void slotguard_main(long *sp)
     long argc = sp[0];
     char **argv = (char **)(sp + 1);
     long total = argc > 1 ? parse_seconds(argv[1]) : -1;
-    int dry = argc > 2 && argv[2][0] == '-' && argv[2][1] == 'n' && argv[2][2] == 0;
-    long t = 0;
+    int dry = 0, recovery = 0, held = 0;
+    long t = 0, usb = 0, i;
+
+    for (i = 2; i < argc; i++) {
+        dry |= argv[i][0] == '-' && argv[i][1] == 'n' && argv[i][2] == 0;
+        recovery |= argv[i][0] == '-' && argv[i][1] == 'r' && argv[i][2] == 0;
+    }
 
     if (total < 0) {
-        say("usage: slotguard <seconds> [-n]", -1);
+        say("usage: slotguard <seconds> [-n] [-r]", -1);
         quit(2);
     }
     say(dry ? "dry run, would restart after seconds:" : "restart after seconds:", total);
@@ -221,19 +260,28 @@ void slotguard_main(long *sp)
     last_resort(total, dry);
 
     while (t < total) {
-        if (t < USB_PHASE && !dry)
+        if (t < USB_PHASE && !dry && t == usb) {
             select_usb_mode();
+            usb += USB_EVERY;      /* counted: there is no division here */
+        }
+        if (recovery && t < USB_PHASE) {
+            held = volume_up() ? held + 1 : 0;
+            if (held == 4) {
+                say("VOLUME UP is held", -1);
+                break;
+            }
+        }
         if (t >= USB_PHASE && staying()) {
             say("/tmp/stay found, staying", -1);
             if (!dry)
                 wake_lock(0);
             quit(0);
         }
-        nap(t < USB_PHASE ? USB_EVERY : 1);
-        t += t < USB_PHASE ? USB_EVERY : 1;
+        nap(1);
+        t++;
     }
 
-    if (staying()) {
+    if (held < 4 && staying()) {
         say("/tmp/stay found, staying", -1);
         if (!dry)
             wake_lock(0);
@@ -251,6 +299,8 @@ void slotguard_main(long *sp)
     nap(1);
     sc(SYS_sync, 0, 0, 0, 0);
     nap(1);
+    if (recovery)
+        sc(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_RESTART2, (long)"recovery");
     sc(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_RESTART, 0);
     say("restart failed", -1);
     quit(1);

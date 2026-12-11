@@ -79,7 +79,7 @@ class Ext4:
         gid |= struct.unpack_from("<H", raw, 122)[0] << 16
         size = size_lo | (size_hi << 32 if (mode & S_IFMT) == S_IFREG else 0)
         return {"n": n, "mode": mode, "uid": uid, "gid": gid, "size": size, "links": links,
-                "flags": flags, "blocks": blocks_lo, "i_block": raw[40:100]}
+                "flags": flags, "blocks": blocks_lo, "i_block": raw[40:100], "raw": raw}
 
     def _block(self, n):
         return self.m[n * self.block_size:(n + 1) * self.block_size]
