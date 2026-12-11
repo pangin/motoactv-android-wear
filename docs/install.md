@@ -21,16 +21,18 @@ firmware. A restart from the build leads back to the stock firmware.
 
 | Rung | Build | State of the installation |
 |---|---|---|
-| 1 | `KGW42N` | the rung is open ([`../rungs/01-kgw42n.md`](../rungs/01-kgw42n.md)). What the procedure below installs is the development image: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`) unless `/tmp/stay` exists. Since the seventeenth attempt it charges the battery while it runs (the stock firmware's `battd`); before that it drained it, cable or not. Since the twenty-fifth attempt its system image is the one that draws through the GPU (the first two recipes of step 2 below); the first recipe's image alone, `system-sw.img`, is a complete image too, drawing in software with red and blue exchanged on the panel. adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
+| 1 | `KGW42N` | released as source in `motoactv-w1-1` ([log](../rungs/01-kgw42n.md), [what was verified](validation.md#release-motoactv-w1-1)). What the procedure below installs is the development image, the one the verification rests on: it goes back to the stock firmware by itself 7 minutes after its start (`slotguard`) unless `/tmp/stay` exists. Since the seventeenth attempt it charges the battery while it runs (the stock firmware's `battd`); before that it drained it, cable or not. Since the twenty-fifth attempt its system image is the one that draws through the GPU (the first two recipes of step 2 below); the first recipe's image alone, `system-sw.img`, is a complete image too, drawing in software with red and blue exchanged on the panel. adb gets a shell without a key and, on request, root (`debug.actv.root`, see `slot/kgw42n/init.mapphone_umts.rc`) |
 
-A build whose rung has closed is left installed on the project's watch, gets a row here, and a
-package for the recovery.
+Released source is on GitHub under a signed tag.
+[`github-ota.md`](github-ota.md#verify-source-before-building-a-release) shows how to check it
+before building from it.
 
 ## Before
 
 - A MOTOACTV whose stock firmware is rooted and has USB debugging on (`adb shell id` answers
-  `uid=0`), with a recovery partition that boots unsigned images. Measured on one unit:
-  [`safety.md`](safety.md).
+  `uid=0`), with a recovery partition that boots unsigned images. Measured on one 8 GB unit:
+  [`safety.md`](safety.md). A 16 GB watch may number its partitions differently, and nothing
+  here checks that; the build expects the media partition to be `mmcblk1p22`.
 - The battery at 60 % or more.
 - `scripts/backup-partitions.sh`, once, and its result copied somewhere else. It is the only
   copy of that watch's recovery partition, and `to-stock.sh` restores from it. A build also
@@ -88,7 +90,7 @@ slot/dnsrelay/build.sh $P/bin/wear-dns
 # 5. two files from the watch: its recovery image, made reachable over adb, and the
 #    Bluetooth chip's init script
 slot/cwm-adb/build.sh $K/mmcblk1p13.img $P/slot-images/cwm-adb.img
-adb pull /system/etc/firmware/wl1271.bin $P/work/bt/stock-wl1271.bin
+MSYS_NO_PATHCONV=1 adb pull /system/etc/firmware/wl1271.bin $P/work/bt/stock-wl1271.bin
 scripts/hci2bts.py $P/work/bt/stock-wl1271.bin $P/work/bt/wl1271.bts
 
 # 6. the slot image. With the last argument left out the watch finds no names on the Internet
@@ -126,9 +128,8 @@ apps/start/build.sh $P/work/framework-res.apk $P/out/actv-start.apk
 adb install -r $P/out/actv-start.apk          # with the stock firmware running
 ```
 
-It appears as "Android Wear", asks for root once, and can do the same by itself 15 seconds after
-every power-on, until "Stop" is tapped. It leaves the stock firmware alone below 20 % battery, and
-after two starts by itself from which Wear did not come up. Not on the watch yet.
+It appears as "Android Wear" and asks for root the first time. It does nothing below 20 %
+battery, or while a script on the PC is writing the slot. Not tried on a watch yet.
 
 ## From the recovery
 
@@ -145,7 +146,8 @@ The stock firmware was never changed, so there is little to undo.
 **For the moment**: restart. `adb reboot` from a build leads to the stock firmware, as does
 every other restart out of the slot that was measured (a restart into recovery, a kernel panic,
 an emergency restart), and a normal power-on always starts it. Without a PC: START + POWER for
-about 7 seconds switches the watch off, and switching it on starts the stock firmware. The
+about 7 seconds switches the watch off, and switching it on starts the stock firmware: with a
+`--release` image that is the only way out of a hang. The
 development image also goes back by itself after 7 minutes.
 
 "Reset device" in Android Wear's settings is one of these restarts too, so the stock firmware
@@ -169,7 +171,7 @@ they stay, and writing a build's slot image again brings the build back as it wa
 By hand, without the scripts, from a root shell on the stock firmware:
 
 ```bash
-adb push <your backup>/mmcblk1p13.img /mnt/sdcard/recovery.img
+MSYS_NO_PATHCONV=1 adb push <your backup>/mmcblk1p13.img /mnt/sdcard/recovery.img
 adb shell 'grep recovery /proc/partitions'                    # the partition: mmcblk1p13 on an 8 GB unit
 adb shell 'dd if=/mnt/sdcard/recovery.img of=/dev/block/mmcblk1p13 bs=4096; sync'
 adb shell 'rm -r /mnt/sdcard/actv-wear /mnt/sdcard/recovery.img'

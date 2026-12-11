@@ -42,6 +42,24 @@ public validation log; report satellite counts/fix timing without coordinates.
   the baseline validation. A restored existing bond does not count as a clean first
   pairing. Do not require a pass for features intentionally disabled in W.1.
 
+## Release motoactv-w1-1
+
+The owner closed W.1 on 2026-12-11 and chose to publish with the open points below. The release
+is source and build instructions; no image is published. What was verified was verified with the
+development image on one watch (F100, 8 GB) and one phone (Nexus 6P, Wear OS 2.66).
+
+| Verified on the watch | Not verified |
+|---|---|
+| Start to the home, 75 to 90 s, and the way back to the stock firmware | **The `--release` image**: built and checked on a PC, never started on a watch |
+| First pairing on empty data, reconnection after a restart | Starting Wear without a PC (`apps/start`) |
+| Notifications; waking the unplugged, sleeping watch | "Reset device" |
+| Internet over the phone, the update check with an empty list | The update check with a release in the list |
+| Deep sleep without the cable, waking by a button | Charging from below 100 % under Wear |
+| Cable out and in again | Raising the wrist, tapping; the repair of a black watch face |
+| Clock set by the phone, covering the screen, backlight off when asleep | `slotguard`'s emergency restart; days of wear |
+
+No trial ran longer than 45 minutes. The dated sections below have the evidence.
+
 ## KGW42N (4.4W.1): hardware baseline, 2026-12-06 KST
 
 - With the original setup code, repeated pairing and the Wear handshake worked, but default
