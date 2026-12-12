@@ -28,3 +28,20 @@ fixture_head="$original"
 table+=$'\n179 14 8192 mmcblk1p14 boot'
 if (need_original_boot_layout); then exit 1; fi
 printf 'stock layout accepted; changed p12, unreadable p12 and duplicate alias refused\n'
+
+# After pinning, losing the first transport must never select the replacement watch.
+unset ACTV_ADB_TRANSPORT_ID
+adb() {
+  case "$*" in
+    get-serialno) printf 'G2TEST\n' ;;
+    'devices -l') printf 'G2TEST device usb:1 transport_id:42\n' ;;
+    '-t 42 get-state') return 1 ;;  # original transport disconnected
+    get-state) printf 'device\n' ;; # a different device is now the default
+    *) return 2 ;;
+  esac
+}
+pin_transport
+[[ "$ACTV_ADB_TRANSPORT_ID" = 42 ]]
+if adb_ get-state; then exit 1; fi
+(pin_transport && [[ "$ACTV_ADB_TRANSPORT_ID" = 42 ]])
+printf 'disconnected USB transport stays pinned\n'

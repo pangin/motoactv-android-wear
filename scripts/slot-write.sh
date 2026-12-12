@@ -31,6 +31,7 @@ head -c 576 "$IMG" | tail -c 512 | grep -a -q -F "$SLOT_MARK" \
 SIZE="$(wc -c < "$IMG" | tr -d ' ')"
 [ "$SIZE" -le "$LIMIT" ] || die "$IMG is $SIZE bytes, over the limit of $LIMIT (ACTV_SLOT_LIMIT)"
 
+pin_transport
 need_device
 need_root
 need_original_boot_layout
@@ -42,7 +43,7 @@ BAT="$(battery_pct)"
 read -r BLOCKS SLOT <<EOF
 $(ash 'cat /proc/partitions' | awk '$5=="recovery" {print $3, $4}')
 EOF
-[ -n "${SLOT:-}" ] || die "no partition named 'recovery' on this watch"
+[ "${SLOT:-}" = mmcblk1p13 ] && [ "$BLOCKS" = 9216 ] || die "unexpected recovery partition"
 SLOT_BYTES=$((BLOCKS * 1024))
 [ "$SIZE" -le "$SLOT_BYTES" ] || die "image does not fit the slot ($SLOT_BYTES bytes)"
 log "slot: /dev/block/$SLOT ($SLOT_BYTES bytes), battery $BAT %"

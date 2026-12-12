@@ -5,8 +5,7 @@
 #
 # The port never writes the stock firmware's partitions (boot, system, userdata), so the way
 # back is short:
-#   1. if an image from the recovery slot is running, restart: every restart from the slot leads
-#      to the stock firmware (kernel patch 0002);
+#   1. start stock firmware manually before running this command;
 #   2. write the recovery partition back. <recovery image> if given; otherwise the copy that
 #      scripts/backup-partitions.sh took before the port touched the watch, from the oldest
 #      $ACTV_PRIVATE/dumps/s0-*/ that has one and whose copy is not an image of the port;
@@ -31,18 +30,14 @@ PY="${PYTHON:-python3}"; command -v "$PY" >/dev/null 2>&1 || PY=python
 MEDIA=/mnt/sdcard
 LIMIT="${ACTV_SLOT_LIMIT:-3596288}"
 
+pin_transport
 need_device
-need_original_boot_layout
-# 1. Out of the slot.
 if [ "$(running)" != stock ]; then
-  log "an image from the slot is running: restarting into the stock firmware"
-  B="$(boot_id)"
-  ash 'sync; sleep 1; sync' >/dev/null
-  adb_ reboot </dev/null
-  wait_restart "$B" 360 || die "the watch did not come back: look at it (START + POWER 7 s if it hangs)"
+  die "start stock firmware manually, then run this command to check both boot slots"
 fi
 need_stock
 need_root
+need_original_boot_layout
 
 # 2. The recovery partition as it was.
 read -r BLOCKS SLOT <<EOF

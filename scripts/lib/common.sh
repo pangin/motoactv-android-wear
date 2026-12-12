@@ -26,7 +26,11 @@ die()  { printf '\033[1;31m[xx]\033[0m %s\n' "$*" >&2; exit 1; }
 hostpath() {
   if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
 }
-adb_()    { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' adb "$@"; }
+adb_() {
+  local target=()
+  if [ -n "${ACTV_ADB_TRANSPORT_ID:-}" ]; then target=(-t "$ACTV_ADB_TRANSPORT_ID"); fi
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' adb "${target[@]}" "$@"
+}
 docker_() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' docker "$@"; }
 
 # Run a command on the watch. Gingerbread adbd always allocates a pty, so strip the carriage returns.
@@ -35,6 +39,20 @@ docker_() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' docker "$@"; }
 ash() { adb_ shell "$@" </dev/null | tr -d '\r'; }
 
 # Refuse to run against anything that is not a MOTOACTV.
+pin_transport() {
+  local serial id
+  if [ -n "${ACTV_ADB_TRANSPORT_ID:-}" ]; then
+    [[ "$ACTV_ADB_TRANSPORT_ID" =~ ^[0-9]+$ ]] || die "invalid adb transport id"
+    return 0
+  fi
+  serial="$(adb_ get-serialno | tr -d '\r')" || die "select one USB watch"
+  [[ "$serial" =~ ^[[:alnum:]]+$ ]] || die "select the watch's USB serial"
+  id="$(adb_ devices -l | tr -d '\r' | awk -v s="$serial" '
+    $1==s && $2=="device" { for(i=3;i<=NF;i++) if ($i ~ /^transport_id:[0-9]+$/) print substr($i,14) }')"
+  [[ "$id" =~ ^[0-9]+$ ]] || die "a single USB transport id is required; check adb platform-tools"
+  export ACTV_ADB_TRANSPORT_ID="$id"
+}
+
 # With several devices attached, set ANDROID_SERIAL first.
 #   G2/mapphone_umts       the stock firmware (2.3.4 and its rooted derivatives)
 #   minnow/mapphone_umts   this port: a Moto 360 userspace, on a MOTOACTV kernel and board file

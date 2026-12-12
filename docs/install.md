@@ -189,7 +189,7 @@ scripts/to-stock.sh            # the recovery partition as it was before the por
 scripts/to-stock.sh --files    # the same, and actv-wear/ removed from the media partition
 ```
 
-It restarts into the stock firmware if a build is running, writes the recovery partition back
+Start the stock firmware first. The script pins the watch's current USB connection and writes the recovery partition back
 from the backup (`scripts/backup-partitions.sh` made it; another image can be named instead),
 reads it back, and checks that no recovery request is pending. With `--files` the images of
 every build go as well, and with them what the builds stored: pairing and settings. Without it
