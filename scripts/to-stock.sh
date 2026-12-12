@@ -32,6 +32,7 @@ MEDIA=/mnt/sdcard
 LIMIT="${ACTV_SLOT_LIMIT:-3596288}"
 
 need_device
+need_original_boot_layout
 # 1. Out of the slot.
 if [ "$(running)" != stock ]; then
   log "an image from the slot is running: restarting into the stock firmware"

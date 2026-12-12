@@ -1,6 +1,19 @@
 """Korean for the texts of motoactv.py and gui.py. The English text is the key."""
 
 KO = {
+    "Could not verify the backup in %s.": "%s 폴더에 있는 백업을 검증하지 못했습니다.",
+    "The USB connection does not match the watch's hardware serial.":
+        "USB 연결과 워치 자체의 일련번호가 일치하지 않습니다.",
+    "The boot partition does not match the supported stock layout.": "지원하는 순정 부트 배치인지 확인할 수 없습니다.",
+    "The boot partition differs from this watch's original backup. Recovery was left in place.":
+        "부트 파티션이 이 워치의 원본 백업과 다릅니다. 복구 파티션을 그대로 보존했습니다.",
+    "Restore original recovery": "원래 복구 이미지 복원",
+    "Restore the recovery image from this watch's backup? Its boot partition and data will be preserved.":
+        "이 워치의 백업에서 복구 이미지를 복원할까요? 부트 파티션과 데이터는 보존됩니다.",
+    "Verify backup on this PC": "이 PC의 백업 검증",
+    "Original boot and recovery backup verified: %s": "순정 부트 및 복구 백업 확인 완료: %s",
+    "There is no verified original boot and recovery backup. Check the backup folder.":
+        "검증된 순정 부트 및 복구 백업을 찾지 못했습니다. 백업 폴더를 확인하세요.",
     "Could not read the partition header. Check the USB connection.": "파티션 헤더를 읽지 못했습니다. USB 연결을 확인하세요.",
     "%s is missing. Use the installer of a release, or build the parts and set ACTV_PREBUILT (docs/install.md).":
         "%s 파일이 없습니다. 릴리즈의 설치 프로그램을 쓰거나, 직접 빌드한 뒤 ACTV_PREBUILT를 지정하세요(docs/install.md).",

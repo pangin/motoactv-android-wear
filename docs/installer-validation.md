@@ -78,3 +78,21 @@ results. Hardware installation and the macOS window remain untested.
 A local package membership check found 45 files including the GUI,
 translation module and the six expected prebuilt parts. The package
 excluded device images, downloaded firmware, device backups and keys.
+
+## Backup and recovery restoration
+
+The PC-only verifier accepted the original same-watch installer backup with
+8 MiB of boot and 9 MiB of recovery. A separate inspection of the saved
+recovery ramdisk identified ClockworkMod. These private images are kept
+outside the repository.
+
+The 24 Python tests passed on Windows (3.10.9) and in Linux containers
+(3.8 and 3.12). The simulated restore checked all p13 bytes against the
+backup and all p12 bytes against the original boot digest. Other cases
+covered a truncated backup, another watch, a changed p12 during confirmation,
+and replacement of the PC file during confirmation. A shell fixture in Linux
+checked the legacy tools' shared guard with an original header, an altered
+header, an unreadable header, and an ambiguous partition table.
+
+The updated Korean GUI opened on Windows with device access blocked.
+Hardware restoration and a native macOS run still need separate verification.

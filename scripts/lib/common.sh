@@ -79,6 +79,25 @@ running() {
 is_stock() { [ "$(running)" = stock ]; }
 need_stock() { is_stock || die "run this from the stock firmware (booted from p12, product G2)"; }
 
+# Stock Android may also have started from recovery. Check both physical slots before
+# a legacy developer script can reboot the watch or stage a recovery write.
+need_original_boot_layout() {
+  local py="${PYTHON:-python3}" header
+  command -v "$py" >/dev/null || py=python
+  ash 'cat /proc/partitions' | awk '
+    $4=="mmcblk1p12" || $5=="boot" { b++; if ($4!="mmcblk1p12" || $5!="boot" || $3!=8192) bad=1 }
+    $4=="mmcblk1p13" || $5=="recovery" { r++; if ($4!="mmcblk1p13" || $5!="recovery" || $3!=9216) bad=1 }
+    END { exit (bad || b!=1 || r!=1) }' || die "unknown boot or recovery partition layout"
+  header="$(ash 'busybox hexdump -v -n 2048 -e '\''1/1 "%02x"'\'' /dev/block/mmcblk1p12')" || die "cannot read p12"
+  printf '%s' "$header" | "$py" -B -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from motoactv import valid_g2_header
+head = bytes.fromhex(sys.stdin.read())
+sys.exit(0 if len(head) == 2048 and valid_g2_header(head, 8 << 20) and not any(head[64:576]) else 1)
+' "$(hostpath "$ACTV_ROOT/installer")" || die "p12 does not hold the supported stock boot image; keeping p13"
+}
+
 # Changes with every boot: tells a restart apart from a dropped USB connection.
 boot_id() { ash 'cat /proc/sys/kernel/random/boot_id'; }
 

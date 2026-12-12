@@ -33,6 +33,7 @@ SIZE="$(wc -c < "$IMG" | tr -d ' ')"
 
 need_device
 need_root
+need_original_boot_layout
 need_stock
 BAT="$(battery_pct)"
 [ -n "$BAT" ] && [ "$BAT" -ge "$MIN_BATTERY" ] || die "battery is at ${BAT:-?} %, below $MIN_BATTERY %"

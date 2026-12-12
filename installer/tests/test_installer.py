@@ -1,11 +1,14 @@
 """python -B installer/tests/test_installer.py: what can be tried without a watch."""
 
 import ast
+import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
@@ -108,12 +111,21 @@ class Recipes(unittest.TestCase):
             recipe.apply(root, "patch /a 0 02 03", None)
 
 
+def g2_fixture(command_line=b""):
+    import bootimg
+    return bootimg.build_image({"page_size": 2048, "kernel_addr": 0x10008000, "ramdisk_addr": 0x11000000,
+                                "second_addr": 0, "tags_addr": 0x10000100, "cmdline": command_line.decode()},
+                               b"test kernel", b"test ramdisk")
+
+
 class FakeWatch:
     """A watch that answers motoactv.Watch's questions, with partitions in memory."""
 
     serial = "x"
 
-    def __init__(self, boot=b"ANDROID!", recovery=b"ANDROID!", level=100, warm=300, media="mmcblk1p22"):
+    def __init__(self, boot=None, recovery=b"ANDROID!", level=100, warm=300, media="mmcblk1p22"):
+        if boot is None:
+            boot = g2_fixture()
         self.flash = {"mmcblk1p12": bytearray(boot.ljust(8 << 20, b"\0")), "mmcblk1p13": bytearray(recovery.ljust(9 << 20, b"\0"))}
         self.level, self.warm, self.media, self.files, self.broken = level, warm, media, {}, False
 
@@ -133,6 +145,8 @@ class FakeWatch:
         return self.warm / 10
 
     def sh(self, command, timeout=60):
+        if command == "getprop ro.serialno":
+            return self.serial
         if command == "id":
             return "uid=0(root)"
         if command.startswith("busybox md5sum /dev/null"):
@@ -230,20 +244,86 @@ class Guards(unittest.TestCase):
         with self.assertRaisesRegex(motoactv.Problem, "Do not start the recovery"):
             motoactv.write_partition(watch, self.places, "recovery", self.image)
 
+    def original_backup(self, watch):
+        folder = self.places.backups / "20260103-000000"
+        folder.mkdir()
+        parts = {}
+        for name, (device, size) in motoactv.BOOT_LAYOUT.items():
+            image = folder / (device + ".img")
+            image.write_bytes(g2_fixture(b"" if name == "boot" else b"p12(boot),p13(recovery)").ljust(size, b"\0"))
+            parts[name] = dict(file=image.name, bytes=size, md5=motoactv.digest(image), state="ok")
+        info = dict(watch=motoactv.fingerprint(watch), complete=True, partitions=parts)
+        (folder / "backup.json").write_text(json.dumps(info))
+        return folder, info
+
     def test_backup_from_before_the_port(self):
-        import json
         watch = FakeWatch()
-        for name, data in (("20260102-000000", motoactv.PORT_MARK), ("20260103-000000", b"original")):
-            folder = self.places.backups / name
-            folder.mkdir()
-            (folder / "r.img").write_bytes(b"ANDROID!" + data)
-            (folder / "backup.json").write_text(json.dumps({
-                "watch": motoactv.fingerprint(watch), "complete": True, "partitions": {"recovery": {"file": "r.img"}}}))
-        self.assertEqual(motoactv.the_backup(self.places, watch)[0].name, "20260103-000000")
+        folder, info = self.original_backup(watch)
+        self.assertEqual(motoactv.the_backup(self.places, watch)[0], folder)
         other = FakeWatch()
         other.serial = "y"
         with self.assertRaises(motoactv.Problem):
             motoactv.the_backup(self.places, other)
+        image = folder / info["partitions"]["recovery"]["file"]
+        info["partitions"]["recovery"]["sha256"] = "0" * 64
+        self.assertFalse(motoactv.verified_originals(folder, info))
+        image.write_bytes(b"ANDROID!")
+        with self.assertRaises(motoactv.Problem):
+            motoactv.the_backup(self.places, watch)
+
+    def test_restore_recovery_preserves_original_boot(self):
+        watch = FakeWatch()
+        folder, info = self.original_backup(watch)
+        with patch.object(motoactv, "Watch", return_value=watch):
+            motoactv.cmd_restore(self.places, SimpleNamespace(serial=None))
+        self.assertEqual(watch.md5("/dev/block/mmcblk1p12"), info["partitions"]["boot"]["md5"])
+        self.assertEqual(bytes(watch.flash["mmcblk1p13"]), (folder / "mmcblk1p13.img").read_bytes())
+
+    def test_boot_changed_since_backup_stops_restore_before_staging(self):
+        watch = FakeWatch()
+        self.original_backup(watch)
+        watch.flash["mmcblk1p12"][-1] = 0xff
+        with patch.object(motoactv, "Watch", return_value=watch), self.assertRaises(motoactv.Problem):
+            motoactv.cmd_restore(self.places, SimpleNamespace(serial=None))
+        self.assertFalse(watch.files)
+
+    def test_file_replaced_during_confirmation_does_not_change_restored_bytes(self):
+        watch = FakeWatch()
+        folder, info = self.original_backup(watch)
+        recovery = info["partitions"]["recovery"]
+        def replace(_):
+            (folder / recovery["file"]).write_bytes(b"ANDROID!" + b"x" * 100)
+            return True
+        with patch.object(motoactv, "Watch", return_value=watch), patch.object(motoactv, "confirm", replace):
+            motoactv.cmd_restore(self.places, SimpleNamespace(serial=None))
+        self.assertEqual(watch.md5("/dev/block/mmcblk1p13"), recovery["md5"])
+
+    def test_replaced_boot_during_confirmation_cannot_write_recovery(self):
+        watch = FakeWatch()
+        self.original_backup(watch)
+        before = watch.md5("/dev/block/mmcblk1p13")
+        def modify_boot(_):
+            watch.flash["mmcblk1p12"][-1] ^= 1
+            return True
+        with patch.object(motoactv, "Watch", return_value=watch), patch.object(motoactv, "confirm", modify_boot):
+            with self.assertRaises(motoactv.Problem):
+                motoactv.cmd_restore(self.places, SimpleNamespace(serial=None))
+        self.assertEqual(watch.md5("/dev/block/mmcblk1p13"), before)
+
+    def test_explicit_backup_does_not_fall_back_to_another_folder(self):
+        self.original_backup(FakeWatch())
+        args = SimpleNamespace(serial=None, backup_dir=str(self.places.backups / "missing"))
+        with self.assertRaises(motoactv.Problem):
+            motoactv.cmd_verify_backup(self.places, args)
+
+    def test_unreadable_boot_and_duplicate_partition_names_fail_closed(self):
+        with self.assertRaises(motoactv.Problem):
+            FakeWatch(boot=b"ANDROID!").must_be_ready()
+        for extra in ("179 13 9216 mmcblk1p13 boot", "179 12 8192 mmcblk1p12 recovery"):
+            watch = Mock()
+            watch.sh.return_value = "179 12 8192 mmcblk1p12 boot\n" + extra
+            with self.assertRaises(motoactv.Problem):
+                motoactv.Watch.partitions(watch)
 
 
 if __name__ == "__main__":

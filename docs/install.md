@@ -19,6 +19,20 @@ with Wear in p12 because p13 can hold its only stock boot image. The
 [PC validation record](installer-validation.md) describes the offline build
 and the simulated partition checks for that layout.
 
+### Back up and restore on Windows, macOS or Linux
+
+Use **Back up** before installation and keep the backup folder private. **Verify backup on this PC**
+checks the boot and recovery copies offline. To check one particular backup, run
+`python installer/motoactv.py verify-backup --backup-dir "<backup folder>"`.
+New backups include SHA-256 for both images. Older installer backups use their recorded MD5 and partition sizes.
+
+**Restore original recovery** (`python installer/motoactv.py restore`) restores the full
+original p13 from the same watch's verified backup and checks its contents after writing.
+If p13 held ClockworkMod when backed up, this restores ClockworkMod. The operation requires
+the USB hardware serial and the full current p12 to match the backup. On this supported
+layout, the stock boot and system are already in place. Wear data stays on the media partition.
+A watch with Wear in p12 and the only stock boot in p13 is outside this workflow.
+
 ## What "installed" means
 
 | Where | What | Written by |
@@ -181,14 +195,5 @@ reads it back, and checks that no recovery request is pending. With `--files` th
 every build go as well, and with them what the builds stored: pairing and settings. Without it
 they stay, and writing a build's slot image again brings the build back as it was left.
 
-By hand, without the scripts, from a root shell on the stock firmware:
-
-```bash
-MSYS_NO_PATHCONV=1 adb push <your backup>/mmcblk1p13.img /mnt/sdcard/recovery.img
-adb shell 'grep recovery /proc/partitions'                    # the partition: mmcblk1p13 on an 8 GB unit
-adb shell 'dd if=/mnt/sdcard/recovery.img of=/dev/block/mmcblk1p13 bs=4096; sync'
-adb shell 'rm -r /mnt/sdcard/actv-wear /mnt/sdcard/recovery.img'
-```
-
-Only ever the partition named `recovery`: [`safety.md`](safety.md) lists the ones that must
-never be written.
+The PC installer's **Restore original recovery** uses the backup it took from the same
+watch. See [the partition safety notes](safety.md) before servicing other layouts.

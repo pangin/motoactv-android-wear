@@ -3,6 +3,8 @@
 
     python motoactv.py check        look at this computer and the watch, change nothing
     python motoactv.py backup       read every partition of the watch into the backup folder
+    python motoactv.py verify-backup   check the original boot and recovery copies on this computer
+    python motoactv.py restore      restore the backed-up recovery with the original boot in place
     python motoactv.py build        download what may not be passed on, and build the images
     python motoactv.py install      put the images onto the watch
     python motoactv.py start        start Android Wear
@@ -26,6 +28,7 @@ import os
 import re
 import runpy
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -46,6 +49,17 @@ STAGE = "/dev/.actv-slot-image"         # RAM; apps/start does not restart the w
 PORT_MARK = b"androidboot.hardware=mapphone_umts"
 BATTERY = 60
 DATA_MIB = 512
+BOOT_LAYOUT = {"boot": ("mmcblk1p12", 8 << 20), "recovery": ("mmcblk1p13", 9 << 20)}
+
+
+def valid_g2_header(header, slot_bytes):
+    if len(header) < 608 or header[:8] != b"ANDROID!":
+        return False
+    kernel, kaddr, ramdisk, raddr, second, _, tags, page = struct.unpack_from("<8I", header, 8)
+    if (kaddr, raddr, tags, page) != (0x10008000, 0x11000000, 0x10000100, 2048):
+        return False
+    pages = 1 + sum((n + page - 1) // page for n in (kernel, ramdisk, second))
+    return kernel > 0 and ramdisk > 0 and pages * page <= slot_bytes
 
 
 LANGUAGE = "en"
@@ -258,10 +272,15 @@ class Watch:
     def partitions(self):
         """name given by the bootloader, or the device's own -> (device, bytes)"""
         found = {}
+        devices = set()
         for line in self.sh("cat /proc/partitions").splitlines():
             words = line.split()
             if len(words) >= 4 and re.fullmatch(r"mmcblk\d+p\d+", words[3]):
-                found[words[4] if len(words) > 4 else words[3]] = (words[3], int(words[2]) * 1024)
+                name = words[4] if len(words) > 4 else words[3]
+                if name in found or words[3] in devices or not words[2].isdigit():
+                    raise Problem("This watch does not name its partitions the way the others do.")
+                devices.add(words[3])
+                found[name] = (words[3], int(words[2]) * 1024)
         return found
 
     def stock(self):
@@ -278,7 +297,7 @@ class Watch:
         return bytes.fromhex(header)
 
 
-    def must_be_ready(self):
+    def must_be_ready(self, require_media=True):
         if not self.stock():
             raise Problem("The watch has to run its stock firmware (2.3.4) for this. Restart it.")
         if "uid=0" not in self.sh("id"):
@@ -286,16 +305,19 @@ class Watch:
         if not self.sh("busybox md5sum /dev/null").startswith("d41d8cd98f00b204e9800998ecf8427e"):
             raise Problem("busybox was not found on the watch.")
         parts = self.partitions()
-        if "recovery" not in parts or "boot" not in parts:
+        if any(parts.get(name) != expected for name, expected in BOOT_LAYOUT.items()):
             raise Problem("This watch does not name its partitions the way the others do.")
         # The build's board file mounts this one by its number.
         if parts.get("emstorage", ("",))[0] != "mmcblk1p22":
             raise Problem("The media partition of this watch is not mmcblk1p22. The build would not find its files.")
-        if " %s vfat " % MEDIA not in self.sh("cat /proc/mounts"):
+        if require_media and " %s vfat " % MEDIA not in self.sh("cat /proc/mounts"):
             raise Problem("The watch's storage is not mounted. Switch USB storage off.")
-        if PORT_MARK in self.head("boot"):
+        boot = self.head("boot")
+        if PORT_MARK in boot:
             raise Problem("Android Wear is in this watch's boot partition, and the recovery partition is its only way back "
                           "to the stock firmware. This installer does not write there.")
+        if not valid_g2_header(boot, BOOT_LAYOUT["boot"][1]) or boot[64:576].strip(b"\0"):
+            raise Problem("The boot partition does not match the supported stock layout.")
 
     def must_have_power(self):
         level, warm = self.battery(), self.temperature()
@@ -318,7 +340,7 @@ def backups(places, watch=None):
             info = json.loads((folder / "backup.json").read_text())
         except (OSError, ValueError):
             continue
-        if not info.get("complete") or (watch and info.get("watch") != fingerprint(watch)):
+        if not isinstance(info, dict) or info.get("complete") is not True or (watch and info.get("watch") != fingerprint(watch)):
             continue
         out.append((folder, info))
     return out
@@ -329,12 +351,63 @@ def fingerprint(watch):
     return hashlib.sha256(("motoactv" + watch.serial).encode()).hexdigest()[:16]
 
 
+def verified_originals(folder, info):
+    """Verify the original boot and recovery copies for the documented G2 layout."""
+    try:
+        parts = info["partitions"]
+        for name, (device, size) in BOOT_LAYOUT.items():
+            filename = device + ".img"
+            record = parts[name]
+            if record["file"] != filename or record["bytes"] != size or record["state"] != "ok":
+                return False
+            path = folder / filename
+            if path.resolve().parent != folder.resolve() or path.stat().st_size != size:
+                return False
+            data = path.read_bytes()
+            if len(data) != size or hashlib.md5(data).hexdigest() != record["md5"]:
+                return False
+            if "sha256" in record and hashlib.sha256(data).hexdigest() != record["sha256"]:
+                return False
+            if not valid_g2_header(data, size) or PORT_MARK in data[:2048]:
+                return False
+            if name == "boot" and data[64:576].strip(b"\0"):
+                return False
+            if name == "recovery" and b"p12(boot),p13(recovery)" not in data[64:576]:
+                return False
+        return True
+    except (KeyError, OSError, TypeError, ValueError):
+        return False
+
+
 def the_backup(places, watch=None):
     for folder, info in backups(places, watch):
-        image = folder / info["partitions"]["recovery"]["file"]
-        if PORT_MARK not in image.read_bytes()[:2048]:
+        if verified_originals(folder, info):
             return folder, info
-    raise Problem("There is no backup of this watch from before the port. Run: motoactv.py backup")
+    raise Problem("There is no verified original boot and recovery backup. Check the backup folder.")
+
+
+def cmd_verify_backup(places, args):
+    selected = Path(args.backup_dir).expanduser().resolve() if getattr(args, "backup_dir", None) else None
+    identity = hashlib.sha256(("motoactv" + args.serial).encode()).hexdigest()[:16] if args.serial else None
+    folders = [selected] if selected else sorted(places.backups.iterdir()) if places.backups.is_dir() else []
+    found = False
+    for folder in folders:
+        if not folder.is_dir():
+            continue
+        try:
+            info = json.loads((folder / "backup.json").read_text())
+        except (OSError, ValueError):
+            info = {}
+        if not isinstance(info, dict):
+            info = {}
+        if identity and info.get("watch") != identity:
+            continue
+        if info.get("complete") is not True or not verified_originals(folder, info):
+            raise Problem("Could not verify the backup in %s.", folder)
+        say("Original boot and recovery backup verified: %s", folder)
+        found = True
+    if not found:
+        raise Problem("There is no verified original boot and recovery backup. Check the backup folder.")
 
 
 def cmd_check(places, args):
@@ -399,6 +472,10 @@ def cmd_backup(places, args, watch=None):
             raise Problem("%s could not be read twice the same way. Try again; if it stays so, do not go on.", device)
         say("  %-12s %-10s %9d KiB  %s", device, name if name != device else "", size >> 10, state)
         info["partitions"][name] = {"file": local.name, "bytes": size, "md5": digest(local), "state": state}
+        if name in ("boot", "recovery"):
+            info["partitions"][name]["sha256"] = digest(local, "sha256")
+    if not verified_originals(folder, info):
+        raise Problem("There is no verified original boot and recovery backup. Check the backup folder.")
     info["complete"] = True
     (folder / "backup.json").write_text(json.dumps(info, indent=1))
     say("\n  %s\n  Copy this folder somewhere else as well. It holds this watch's identity: never publish it.", folder)
@@ -536,16 +613,16 @@ def put_file(watch, local, remote, what):
         raise Problem("Could not put %s in its place.", what)
 
 
-def write_partition(watch, places, name, image):
+def write_partition(watch, places, name, image, original_boot_md5=None):
     """The recovery partition, and only that one. What it held is saved first."""
     if name != "recovery":
         raise Problem("This installer writes the recovery partition only.")
-    data = Path(image).read_bytes()
+    data = image if isinstance(image, bytes) else Path(image).read_bytes()
     if data[:8] != b"ANDROID!":
         raise Problem("%s is not a boot image.", image)
-    watch.must_be_ready()
+    watch.must_be_ready(require_media=original_boot_md5 is None)
     watch.must_have_power()
-    device, size = watch.partitions()[name]
+    device, size = BOOT_LAYOUT[name]
     block = "/dev/block/" + device
     if len(data) > size:
         raise Problem("The image is larger than the recovery partition.")
@@ -565,6 +642,8 @@ def write_partition(watch, places, name, image):
             if watch.md5(STAGE) != want:
                 raise Problem("The image arrived damaged on the watch. Nothing was written.")
             for attempt in range(2):
+                if original_boot_md5 is not None:
+                    check_original_boot(watch, original_boot_md5)
                 watch.sh("busybox dd if=%s of=%s bs=4096; busybox sync" % (STAGE, block), 180)
                 if watch.md5(block) == want:
                     say("  recovery partition: written and read back")
@@ -628,16 +707,40 @@ def cmd_start(places, args):
     say("The watch restarts into Android Wear.")
 
 
-def cmd_uninstall(places, args):
-    watch = cmd_check(places, args)
+def check_original_boot(watch, expected):
+    if watch.sh("getprop ro.serialno") != watch.serial or not re.fullmatch(r"[0-9A-Za-z]+", watch.serial):
+        raise Problem("The USB connection does not match the watch's hardware serial.")
+    parts = watch.partitions()
+    if any(parts.get(name) != target for name, target in BOOT_LAYOUT.items()):
+        raise Problem("This watch does not name its partitions the way the others do.")
+    if watch.md5("/dev/block/mmcblk1p12") != expected:
+        raise Problem("The boot partition differs from this watch's original backup. Recovery was left in place.")
+
+
+def restore_recovery(places, args, action):
+    watch = Watch(args.serial)
+    watch.must_be_ready(require_media=action == "uninstall" and args.files)
     folder, info = the_backup(places, watch)
-    image = folder / info["partitions"]["recovery"]["file"]
-    if digest(image) != info["partitions"]["recovery"]["md5"]:
+    original_boot = info["partitions"]["boot"]["md5"]
+    check_original_boot(watch, original_boot)
+    record = info["partitions"]["recovery"]
+    image = (folder / record["file"]).read_bytes()
+    if hashlib.md5(image).hexdigest() != record["md5"] or (
+            "sha256" in record and hashlib.sha256(image).hexdigest() != record["sha256"]):
         raise Problem("The backup of the recovery partition is damaged.")
-    if not confirm("uninstall"):
+    if not confirm(action):
         raise Problem("Nothing was written to the watch.")
     step("Restoring the recovery partition")
-    write_partition(watch, places, "recovery", image)
+    write_partition(watch, places, "recovery", image, original_boot)
+    return watch
+
+
+def cmd_restore(places, args):
+    restore_recovery(places, args, "restore")
+
+
+def cmd_uninstall(places, args):
+    watch = restore_recovery(places, args, "uninstall")
     watch._run("uninstall", "actv.start", timeout=120)
     if args.files:
         watch.sh("busybox rm -rf %s/actv-wear; sync" % MEDIA, 300)
@@ -657,9 +760,10 @@ def cmd_all(places, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", nargs="?", default="check",
-                        choices=("check", "backup", "build", "install", "start", "uninstall", "all"))
+                        choices=("check", "backup", "verify-backup", "restore", "build", "install", "start", "uninstall", "all"))
     parser.add_argument("--home", default="~/motoactv-wear", help="folder for backups, downloads and images")
     parser.add_argument("--serial", help="adb serial number, with several watches connected")
+    parser.add_argument("--backup-dir", help="verify-backup: verify this exact backup directory on the computer")
     parser.add_argument("--dev", action="store_true", help="build the image for development")
     parser.add_argument("--again", action="store_true", help="make another backup")
     parser.add_argument("--files", action="store_true", help="uninstall: remove Android Wear's files as well")
@@ -668,9 +772,10 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     places = Places(args.home)
     try:
-        places.make()
-        {"check": cmd_check, "backup": cmd_backup, "build": cmd_build, "install": cmd_install, "start": cmd_start,
-         "uninstall": cmd_uninstall, "all": cmd_all}[args.command](places, args)
+        if args.command != "verify-backup":
+            places.make()
+        {"check": cmd_check, "backup": cmd_backup, "verify-backup": cmd_verify_backup, "build": cmd_build, "install": cmd_install, "start": cmd_start,
+         "restore": cmd_restore, "uninstall": cmd_uninstall, "all": cmd_all}[args.command](places, args)
     except Problem as problem:
         sys.exit("\nStopped: %s" % problem)
     except KeyboardInterrupt:

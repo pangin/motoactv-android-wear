@@ -91,9 +91,18 @@ class Window:
         scroll.pack(side="right", fill="y")
         self.log.pack(side="left", fill="both", expand=True)
 
+        backups = ttk.Frame(page)
+        backups.pack(fill="x", pady=(0, 6))
+        self.buttons = [self.main]
+        for label, command in (("Back up", motoactv.cmd_backup), ("Verify backup on this PC", motoactv.cmd_verify_backup),
+                               ("Restore original recovery", motoactv.cmd_restore)):
+            button = ttk.Button(backups, text=tr(label), command=lambda cmd=command: self.run(
+                lambda: cmd(self.places, self.args)))
+            button.pack(side="left", padx=(0, 6))
+            self.buttons.append(button)
+
         row = ttk.Frame(page)
         row.pack(fill="x")
-        self.buttons = [self.main]
         for name, command in (("Check", self.check), ("Start Wear", self.start), ("Remove Wear", self.remove)):
             button = ttk.Button(row, text=tr(name), command=command)
             button.pack(side="left", padx=(0, 6))
@@ -178,7 +187,8 @@ class Window:
 
     def confirm(self, what):
         """Called from the worker: the question itself belongs to the window's thread."""
-        text = (tr("This puts the recovery partition back as it was before. Android Wear can no longer be started.\n\n"
+        text = (tr("Restore the recovery image from this watch's backup? Its boot partition and data will be preserved.")
+                if what == "restore" else tr("This puts the recovery partition back as it was before. Android Wear can no longer be started.\n\n"
                    "Remove it now?") if what == "uninstall" else
                 tr("This writes the watch's recovery partition and puts Android Wear's files on its storage. The stock "
                    "firmware stays and still starts at a normal power-on.\n\nThere is no factory image for this watch, so "
